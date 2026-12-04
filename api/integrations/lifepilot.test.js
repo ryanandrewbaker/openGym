@@ -285,7 +285,7 @@ test("routine endpoint exposes template vs progression loads and semantics for 0
 
   const triceps = detail.body.exercises.find((exercise) => exercise.exerciseId === "2188");
   assert.equal(triceps.loadSemantics, "per_implement");
-  assert.equal(triceps.implementsPerSet, null);
+  assert.equal(triceps.implementsPerSet, 1);
 
   const barbell = detail.body.exercises.find((exercise) => exercise.exerciseId === "0025");
   assert.equal(barbell.loadSemantics, "barbell_total");

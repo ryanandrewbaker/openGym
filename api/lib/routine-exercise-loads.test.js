@@ -155,9 +155,10 @@ test("bodyweight_offset prefill can be 0 kg (valid), not unavailable", () => {
   assert.deepEqual(summary.progressionPrefillLoadsKg, [0, 0, 0]);
 });
 
-test("implementsPerSet: verified 0289/0334 only; ambiguous exercises stay null", () => {
+test("implementsPerSet: verified catalogue dumbbells; ambiguous exercises stay null", () => {
   assert.equal(classifyLoadSemantics(null, LATERAL, "0334").implementsPerSet, 2);
-  assert.equal(classifyLoadSemantics(null, TRICEPS, "2188").implementsPerSet, null);
+  assert.equal(classifyLoadSemantics(null, { id: "0351", sets: 3, reps: 12, weight: 13 }, "0351").implementsPerSet, 2);
+  assert.equal(classifyLoadSemantics(null, TRICEPS, "2188").implementsPerSet, 1);
   assert.equal(classifyLoadSemantics(null, DB_BENCH, "0289").loadSemantics, "per_implement");
   assert.equal(classifyLoadSemantics(null, DB_BENCH, "0289").loadSemanticsSource, "catalogue");
   assert.equal(classifyLoadSemantics(null, { id: "0285", side: true }, "0285").implementsPerSet, null);

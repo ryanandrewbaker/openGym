@@ -31,6 +31,8 @@ const OWNER_VERIFIED_LOAD_SEMANTICS = new Set([
 const VERIFIED_IMPLEMENTS_PER_SET = new Map([
   ["0289", 2], // dumbbell bench press (UAT / MASIS-149)
   ["0334", 2], // dumbbell lateral raise (catalogue bilateral convention)
+  ["0351", 2], // dumbbell lying triceps extension — one dumbbell per hand (EXDB)
+  ["2188", 1], // dumbbell seated triceps extension — single dumbbell, both hands (EXDB)
 ]);
 
 export function catalogueEq(exerciseId) {
