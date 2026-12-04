@@ -26,9 +26,17 @@ export function buildSetsFromLifePilotPrescription(prescription, { v2 = false } 
   // nextPrescription/buildSets. Legacy v1 remains scalar-only.
   const perSet = v2 && Array.isArray(prescription?.prefillLoadsKg)
     ? prescription.prefillLoadsKg : null;
+  const perSetReps = v2 && Array.isArray(prescription?.prefillReps)
+    ? prescription.prefillReps : null;
   const sets = [];
   for (let i = 0; i < setsCount; i += 1) {
-    const set = { r: Number.isFinite(repsMin) && repsMin > 0 ? repsMin : 1, done: false };
+    const repValue =
+      perSetReps && perSetReps[i] != null && Number.isFinite(Number(perSetReps[i]))
+        ? Number(perSetReps[i])
+        : Number.isFinite(repsMin) && repsMin > 0
+          ? repsMin
+          : 1;
+    const set = { r: repValue, done: false };
     if (perSet) {
       if (perSet[i] !== null) set.w = perSet[i];
     } else if (loadKg != null && Number.isFinite(loadKg)) {
@@ -96,6 +104,8 @@ export function buildEntryFromLifePilotPrescription(cfg, prescription, { v2 = fa
       repsMin,
       ...(v2 && Object.hasOwn(prescription, "prefillLoadsKg")
         ? { prefillLoadsKg: prescription.prefillLoadsKg } : {}),
+      ...(v2 && Object.hasOwn(prescription, "prefillReps")
+        ? { prefillReps: prescription.prefillReps } : {}),
     }, { v2 }),
   };
 }

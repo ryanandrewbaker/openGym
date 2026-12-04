@@ -1,14 +1,13 @@
 /**
  * MASIS-157 authoritative v2 full snapshot validator (shared by API bridge and embed).
  *
- * Per-set rep prefills are not in this contract: v2 still uses repsMin/repsMax for every
- * working set. If product later requires frozen per-set reps, add an approved field
- * (e.g. prefillReps) in a new contract version — do not extend v2 ad hoc.
+ * Optional prefillReps (MASIS-148): when present, length must equal sets and supplies exact
+ * per-set starting reps. When absent, repsMin is used for every working set.
  */
 export const INVALID_V2_PRESCRIPTION = "invalid_v2_prescription";
 
 const EXERCISE_FIELDS = new Set([
-  "exerciseId", "sets", "repsMin", "repsMax", "loadKg", "prefillLoadsKg",
+  "exerciseId", "sets", "repsMin", "repsMax", "loadKg", "prefillLoadsKg", "prefillReps",
 ]);
 const TOP_FIELDS = new Set([
   "prescriptionContractVersion", "prescriptionCoverage", "exercises",
@@ -71,6 +70,16 @@ export function validateFullV2SessionPrescription(value, routine) {
         throw new Error(INVALID_V2_PRESCRIPTION);
       }
     }
+    const hasPerSetReps = Object.hasOwn(exercise, "prefillReps");
+    if (hasPerSetReps) {
+      if (
+        !Array.isArray(exercise.prefillReps) ||
+        exercise.prefillReps.length !== exercise.sets ||
+        !exercise.prefillReps.every((rep) => positiveInt(rep, 1000))
+      ) {
+        throw new Error(INVALID_V2_PRESCRIPTION);
+      }
+    }
 
     return {
       exerciseId: exercise.exerciseId,
@@ -79,6 +88,7 @@ export function validateFullV2SessionPrescription(value, routine) {
       repsMax: exercise.repsMax,
       ...(hasScalar ? { loadKg: exercise.loadKg } : {}),
       ...(hasPerSet ? { prefillLoadsKg: [...exercise.prefillLoadsKg] } : {}),
+      ...(hasPerSetReps ? { prefillReps: [...exercise.prefillReps] } : {}),
     };
   });
 
