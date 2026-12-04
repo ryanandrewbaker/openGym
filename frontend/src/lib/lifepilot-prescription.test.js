@@ -225,6 +225,29 @@ describe("MASIS-157 full v2 frozen prescription", () => {
     for (const fn of Object.values(helpers)) expect(fn).not.toHaveBeenCalled();
   });
 
+  it("prefills exact per-set reps when prefillReps is present (MASIS-148)", () => {
+    const state = openGymState();
+    const helpers = forbidden();
+    const payload = {
+      prescriptionContractVersion: 2,
+      prescriptionCoverage: "full",
+      exercises: [
+        {
+          exerciseId: BENCH,
+          sets: 3,
+          repsMin: 8,
+          repsMax: 10,
+          loadKg: 38,
+          prefillReps: [10, 10, 8],
+        },
+      ],
+    };
+    const routineOne = { ...routine, ex: [routine.ex.find((cfg) => cfg.id === BENCH)] };
+    const entries = buildWorkoutEntries(state, routineOne, payload, helpers);
+    expect(entries[0].sets.map((set) => set.r)).toEqual([10, 10, 8]);
+    expect(entries[0].sets.map((set) => set.w)).toEqual([38, 38, 38]);
+  });
+
   it("allows a full v2 exercise with neither loadKg nor prefillLoadsKg (all sets unset)", () => {
     const state = openGymState();
     const payload = full();
