@@ -154,6 +154,12 @@ export function lastEntryFor(S, exId) {
   return null
 }
 
+/** Completed working sets only — warm-ups must not seed planned working-set rows. */
+export function completedWorkingSets(lastEntry) {
+  if (!lastEntry?.sets?.length) return []
+  return lastEntry.sets.filter((s) => !s.warmup)
+}
+
 // A freestyle exercise starts with the last target the user actually trained, rather than the
 // generic config sheet defaults used when there is no history. The set rows themselves are still
 // built by buildSets(), which copies each completed set by position; only the target shape and
@@ -224,8 +230,9 @@ export function buildSets(S, cfg, options = {}) {
   const mode = modeOf(cfg)
   const preferLast = !!options.preferLast
   const sets = []
-  // Last time's set at the same position, falling back to its final set when the plan grew.
-  const prevAt = i => (last ? (last.sets[i] || last.sets[last.sets.length - 1]) : null)
+  const work = completedWorkingSets(last)
+  // Last completed working set at the same index; grow with the final working set only.
+  const prevAt = (i) => (work.length ? (work[i] || work[work.length - 1]) : null)
 
   if (mode === 'cardio') {
     for (let i = 0; i < n; i++) {

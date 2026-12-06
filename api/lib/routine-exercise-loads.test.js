@@ -56,6 +56,34 @@ test("0289 template 18 / progression 36 — template ladder 20 vs progression la
   assert.equal(enriched.nextAvailableLoadKg, undefined);
 });
 
+test("prefill parity excludes warm-up sets when aligning working rows", () => {
+  const cfg = { id: "0351", sets: 3, reps: 10, weight: 13 };
+  const state = {
+    unit: "kg",
+    workouts: [
+      {
+        entries: [
+          {
+            id: "0351",
+            sets: [
+              { w: 13, r: 12, done: true, warmup: true },
+              { w: 22, r: 12, done: true },
+              { w: 22, r: 12, done: true },
+              { w: 22, r: 8, done: true },
+            ],
+          },
+        ],
+      },
+    ],
+    exWeights: {},
+  };
+  assert.deepEqual(resolvePlannedPrefillLoadsKg(state, cfg), [22, 22, 22]);
+  assert.deepEqual(
+    buildSets(state, cfg).map((set) => set.w),
+    [22, 22, 22],
+  );
+});
+
 test("prefill parity with buildSets for heterogeneous last sets without exWeights", () => {
   const cfg = { id: "0289", sets: 2, reps: 8, weight: 18 };
   const state = {
