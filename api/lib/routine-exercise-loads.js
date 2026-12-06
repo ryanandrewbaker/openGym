@@ -150,6 +150,11 @@ export function lastEntryFor(state, exerciseId) {
   return null;
 }
 
+function completedWorkingSets(lastEntry) {
+  if (!lastEntry?.sets?.length) return [];
+  return lastEntry.sets.filter((s) => s.done && !s.warmup);
+}
+
 function weightsNearlyEqual(a, b) {
   return Math.abs(Number(a) - Number(b)) < 0.05;
 }
@@ -162,7 +167,8 @@ export function resolvePlannedPrefillLoadsKg(state, cfg) {
   const setCount = Math.max(1, Number(cfg.sets) || 1);
   const conf = state?.exWeights?.[cfg.id];
   const unit = state?.unit === "lb" ? "lb" : "kg";
-  const prevAt = (i) => (last ? last.sets[i] || last.sets[last.sets.length - 1] : null);
+  const work = completedWorkingSets(last);
+  const prevAt = (i) => (work.length ? work[i] || work[work.length - 1] : null);
   const out = [];
 
   for (let i = 0; i < setCount; i += 1) {
@@ -237,10 +243,11 @@ export function resolvePlannedPrefill(state, cfg) {
 
   if (uniform != null) {
     const last = lastEntryFor(state, cfg.id);
+    const work = completedWorkingSets(last);
     const hadUsableHistory =
-      last &&
+      work.length > 0 &&
       loadsKg.some((_, i) => {
-        const prev = last.sets[i] || last.sets[last.sets.length - 1];
+        const prev = work[i] || work[work.length - 1];
         return prev && prev.r > 0;
       });
     return {

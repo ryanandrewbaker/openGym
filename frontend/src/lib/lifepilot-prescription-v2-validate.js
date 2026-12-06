@@ -36,7 +36,6 @@ export function validateFullV2SessionPrescription(value, routine) {
     throw new Error(INVALID_V2_PRESCRIPTION);
   }
 
-  const seen = new Set();
   const exercises = value.exercises.map((exercise, index) => {
     const expectedId = String(routine.ex[index]?.id ?? "");
     if (
@@ -45,7 +44,6 @@ export function validateFullV2SessionPrescription(value, routine) {
       typeof exercise.exerciseId !== "string" ||
       !exercise.exerciseId.trim() ||
       exercise.exerciseId !== expectedId ||
-      seen.has(exercise.exerciseId) ||
       !positiveInt(exercise.sets, 100) ||
       !positiveInt(exercise.repsMin, 1000) ||
       !positiveInt(exercise.repsMax, 1000) ||
@@ -53,7 +51,6 @@ export function validateFullV2SessionPrescription(value, routine) {
     ) {
       throw new Error(INVALID_V2_PRESCRIPTION);
     }
-    seen.add(exercise.exerciseId);
 
     const hasScalar = Object.hasOwn(exercise, "loadKg");
     const hasPerSet = Object.hasOwn(exercise, "prefillLoadsKg");

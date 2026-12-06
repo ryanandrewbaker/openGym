@@ -456,6 +456,50 @@ describe('buildSets', () => {
     expect(buildSets(S, { id: LIFT, sets: 2, reps: 8, weight: 50 }, { preferLast: true }))
       .toEqual([{ w: 60, r: 10, done: false }, { w: 62.5, r: 8, done: false }])
   })
+
+  it('ignores completed warm-up sets when seeding planned working rows', () => {
+    const S = {
+      exWeights: {},
+      workouts: [{
+        d: '2026-12-01',
+        entries: [{
+          id: '0351',
+          sets: [
+            { w: 13, r: 12, done: true, warmup: true },
+            { w: 22, r: 12, done: true },
+            { w: 22, r: 12, done: true },
+            { w: 22, r: 8, done: true },
+          ],
+        }],
+      }],
+    }
+    expect(buildSets(S, { id: '0351', sets: 3, reps: 10, weight: 13 })).toEqual([
+      { w: 22, r: 12, done: false },
+      { w: 22, r: 12, done: false },
+      { w: 22, r: 8, done: false },
+    ])
+  })
+
+  it('ignores incomplete working rows when aligning planned loads', () => {
+    const S = {
+      exWeights: {},
+      workouts: [{
+        d: '2026-12-01',
+        entries: [{
+          id: '0351',
+          sets: [
+            { w: 13, r: 12, done: true },
+            { w: 22, r: 12, done: false },
+            { w: 22, r: 8, done: true },
+          ],
+        }],
+      }],
+    }
+    expect(buildSets(S, { id: '0351', sets: 2, reps: 10, weight: 13 })).toEqual([
+      { w: 13, r: 12, done: false },
+      { w: 22, r: 8, done: false },
+    ])
+  })
 })
 
 describe('workoutVolume', () => {
