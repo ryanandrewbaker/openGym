@@ -152,7 +152,7 @@ export function lastEntryFor(state, exerciseId) {
 
 function completedWorkingSets(lastEntry) {
   if (!lastEntry?.sets?.length) return [];
-  return lastEntry.sets.filter((s) => !s.warmup);
+  return lastEntry.sets.filter((s) => s.done && !s.warmup);
 }
 
 function weightsNearlyEqual(a, b) {

@@ -479,6 +479,27 @@ describe('buildSets', () => {
       { w: 22, r: 8, done: false },
     ])
   })
+
+  it('ignores incomplete working rows when aligning planned loads', () => {
+    const S = {
+      exWeights: {},
+      workouts: [{
+        d: '2026-12-01',
+        entries: [{
+          id: '0351',
+          sets: [
+            { w: 13, r: 12, done: true },
+            { w: 22, r: 12, done: false },
+            { w: 22, r: 8, done: true },
+          ],
+        }],
+      }],
+    }
+    expect(buildSets(S, { id: '0351', sets: 2, reps: 10, weight: 13 })).toEqual([
+      { w: 13, r: 12, done: false },
+      { w: 22, r: 8, done: false },
+    ])
+  })
 })
 
 describe('workoutVolume', () => {

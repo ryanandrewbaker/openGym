@@ -157,7 +157,7 @@ export function lastEntryFor(S, exId) {
 /** Completed working sets only — warm-ups must not seed planned working-set rows. */
 export function completedWorkingSets(lastEntry) {
   if (!lastEntry?.sets?.length) return []
-  return lastEntry.sets.filter((s) => !s.warmup)
+  return lastEntry.sets.filter((s) => s.done && !s.warmup)
 }
 
 // A freestyle exercise starts with the last target the user actually trained, rather than the

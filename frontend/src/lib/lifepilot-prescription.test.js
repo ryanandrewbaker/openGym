@@ -345,4 +345,45 @@ describe("MASIS-157 full v2 frozen prescription", () => {
       for (const fn of Object.values(helpers)) expect(fn).not.toHaveBeenCalled();
     }
   });
+
+  it("accepts duplicate exercise ids at distinct routine slots when order matches", () => {
+    const dupRoutine = {
+      id: "dup",
+      ex: [
+        { id: BENCH, sets: 2, reps: 8, weight: 25 },
+        { id: BENCH, sets: 2, reps: 8, weight: 25 },
+      ],
+    };
+    const prescription = {
+      prescriptionContractVersion: 2,
+      prescriptionCoverage: "full",
+      exercises: [
+        {
+          exerciseId: BENCH,
+          sets: 2,
+          repsMin: 8,
+          repsMax: 10,
+          prefillLoadsKg: [34, 36],
+          prefillReps: [8, 8],
+        },
+        {
+          exerciseId: BENCH,
+          sets: 2,
+          repsMin: 8,
+          repsMax: 10,
+          loadKg: 30,
+          prefillLoadsKg: [30, 30],
+          prefillReps: [8, 8],
+        },
+      ],
+    };
+    const entries = buildWorkoutEntries(openGymState(), dupRoutine, prescription, {
+      nextPrescription,
+      applyPrescription,
+      buildSets,
+    });
+    expect(entries).toHaveLength(2);
+    expect(entries[0].sets.map((s) => s.w)).toEqual([34, 36]);
+    expect(entries[1].sets.map((s) => s.w)).toEqual([30, 30]);
+  });
 });
