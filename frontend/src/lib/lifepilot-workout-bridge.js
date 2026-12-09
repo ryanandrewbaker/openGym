@@ -221,6 +221,11 @@ export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, s
     if (paintSessionKey) lastPaintedSessionId = paintSessionKey
     if (Number.isInteger(revision)) {
       lastPaintedRevision = Math.max(lastPaintedRevision, revision)
+      update((state) => {
+        if (state.active) {
+          state.active.lpCompletionCausalRevision = revision
+        }
+      }, false)
     }
   } finally {
     applyingRemoteSnapshot = false

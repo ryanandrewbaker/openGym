@@ -193,6 +193,10 @@ function normalizeWorkoutCompletion(workout, context) {
     completedAt: timing.completedAt,
     durationSeconds: timing.durationSeconds,
     exercises,
+    completionCausalRevision:
+      context.completionCausalRevision != null && Number.isFinite(Number(context.completionCausalRevision))
+        ? Number(context.completionCausalRevision)
+        : null,
     rawEnginePayload: workout,
   };
 }
@@ -584,6 +588,9 @@ export function registerLifePilotRoutes(routes, deps) {
       wellnessOccurrenceId: body.wellnessOccurrenceId || null,
       bodyweightKg: body.bodyweightKg != null ? Number(body.bodyweightKg) : null,
       prescription,
+      performedContractVersion: body.performedContractVersion ?? null,
+      openGymIntegrationContractVersion: body.openGymIntegrationContractVersion ?? null,
+      performedSlotManifest: body.performedSlotManifest ?? null,
       exp,
     });
 
@@ -630,6 +637,9 @@ export function registerLifePilotRoutes(routes, deps) {
           wellnessOccurrenceId: payload.wellnessOccurrenceId || null,
           bodyweightKg: payload.bodyweightKg ?? null,
           prescription: payload.prescription ?? null,
+          performedContractVersion: payload.performedContractVersion ?? null,
+          openGymIntegrationContractVersion: payload.openGymIntegrationContractVersion ?? null,
+          performedSlotManifest: payload.performedSlotManifest ?? null,
         },
       },
       { "Set-Cookie": sessionCookie(user) },

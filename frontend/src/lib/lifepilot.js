@@ -219,9 +219,14 @@ export async function notifyLpCompletion(workout) {
   }
 
   try {
+    const completionCausalRevision =
+      useStore.getState().active?.lpCompletionCausalRevision ?? context.completionCausalRevision ?? null
     await api('/integrations/lifepilot/complete', {
       method: 'POST',
-      body: JSON.stringify({ workout: enrichedWorkout, context }),
+      body: JSON.stringify({
+        workout: enrichedWorkout,
+        context: { ...context, completionCausalRevision },
+      }),
     })
   } catch {
     useUI.getState().toast('Workout saved locally; LifePilot sync failed')
