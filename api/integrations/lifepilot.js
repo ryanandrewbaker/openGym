@@ -11,7 +11,7 @@ import {
   maxLoadJumpPercent,
 } from "../lib/equipment-core.js";
 import { createLifePilotCompletionRelay } from "./lifepilot-completion-relay.js";
-import { completionTiming } from "../lib/workout-duration.js";
+import { normalizeWorkoutCompletion } from "../lib/normalize-workout-completion.js";
 import { applyPbReset, pbResetStatus, rollbackPbReset } from "../lib/pb-reset.js";
 import {
   applyLifePilotScheduleToState,
@@ -155,53 +155,6 @@ function buildInitialState(bodyweightKg, seeded = null) {
   }
 
   return state;
-}
-
-function normalizeWorkoutCompletion(workout, context) {
-  const exercises = (workout.entries || []).map((entry, index) => {
-    const sets = (entry.sets || [])
-      .filter((set) => set.done)
-      .map((set, setIndex) => ({
-        setNumber: setIndex + 1,
-        weightKg: set.w != null ? Number(set.w) : null,
-        reps: set.r != null ? Number(set.r) : null,
-        seconds: set.sec != null ? Number(set.sec) : null,
-        rir: set.rir != null ? Number(set.rir) : null,
-        rpe: set.rpe != null ? Number(set.rpe) : null,
-        completed: true,
-        warmup: !!set.warmup,
-      }));
-
-    return {
-      exerciseId: entry.id,
-      exerciseName: entry.name || openGymExerciseName(entry.id),
-      sets,
-      sortOrder: index,
-    };
-  });
-
-  const timing = completionTiming(workout);
-  console.info("[workout-session] completion", {
-    sessionId: workout.id,
-    durationSeconds: timing.durationSeconds,
-  });
-  return {
-    externalSessionId: workout.id,
-    profileId: context.profileId,
-    openGymUserId: context.openGymUserId,
-    wellnessOccurrenceId: context.wellnessOccurrenceId || null,
-    externalRoutineId: workout.routineId || context.routineId || null,
-    routineName: workout.name || null,
-    startedAt: timing.startedAt,
-    completedAt: timing.completedAt,
-    durationSeconds: timing.durationSeconds,
-    exercises,
-    completionCausalRevision:
-      context.completionCausalRevision != null && Number.isFinite(Number(context.completionCausalRevision))
-        ? Number(context.completionCausalRevision)
-        : null,
-    rawEnginePayload: workout,
-  };
 }
 
 function catalogueEq(exerciseId) {
