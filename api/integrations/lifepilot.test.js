@@ -750,3 +750,70 @@ test("MASIS-157 v1 session token is unchanged when live routine was deleted", as
   assert.deepEqual(exchanged.body.context.prescription, prescription);
   assert.equal(fs.readFileSync(file, "utf8"), before);
 });
+
+function samplePerformedManifest(exerciseId = "0025") {
+  return {
+    manifestVersion: 1,
+    performedContractVersion: 1,
+    routineSlots: [
+      {
+        routineSlotId: "routine-slot-1",
+        routineSlotIndex: 0,
+        exerciseId,
+        plannedSlots: [
+          {
+            setId: "planned-set-1",
+            prescriptionPlannedSlotId: "planned-set-1",
+            type: "working",
+            origin: "prescribed",
+            typeOrdinal: 1,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+test("MASIS-307 R17 rejects incompatible performed contract at session start", async () => {
+  const { call } = makeHarness();
+  const provisioned = await call("POST /integrations/lifepilot/provision", {
+    profileId: "profile-contract",
+    displayName: "Ryan",
+  });
+  const routineId = provisioned.body.routines[0].openGymRoutineId;
+  const base = {
+    profileId: "profile-contract",
+    openGymUserId: provisioned.body.openGymUserId,
+    externalSessionId: "ext-contract-1",
+    routineId,
+    performedSlotManifest: samplePerformedManifest(),
+    openGymIntegrationContractVersion: 1,
+  };
+  const badVersion = await call("POST /integrations/lifepilot/session", {
+    ...base,
+    performedContractVersion: 99,
+  });
+  assert.equal(badVersion.status, 400);
+  assert.equal(badVersion.body.error, "incompatible_performed_contract");
+
+  const ok = await call("POST /integrations/lifepilot/session", {
+    ...base,
+    performedContractVersion: 1,
+  });
+  assert.equal(ok.status, 200);
+  const exchanged = await call(
+    "POST /integrations/lifepilot/exchange-token",
+    { token: ok.body.token },
+    { auth: false },
+  );
+  assert.equal(exchanged.status, 200);
+  assert.ok(exchanged.body.context.performedSlotManifest);
+
+  const invalidManifest = await call("POST /integrations/lifepilot/session", {
+    ...base,
+    performedContractVersion: 1,
+    performedSlotManifest: { manifestVersion: 1, bad: true },
+  });
+  assert.equal(invalidManifest.status, 400);
+  assert.equal(invalidManifest.body.error, "invalid_performed_manifest");
+});

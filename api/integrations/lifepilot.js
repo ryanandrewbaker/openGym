@@ -11,7 +11,7 @@ import {
   maxLoadJumpPercent,
 } from "../lib/equipment-core.js";
 import { createLifePilotCompletionRelay } from "./lifepilot-completion-relay.js";
-import { completionTiming } from "../lib/workout-duration.js";
+import { normalizeWorkoutCompletion } from "../lib/normalize-workout-completion.js";
 import { applyPbReset, pbResetStatus, rollbackPbReset } from "../lib/pb-reset.js";
 import {
   applyLifePilotScheduleToState,
@@ -26,8 +26,11 @@ import {
   resolveV2ValidationRoutine,
   validateFullV2SessionPrescription,
 } from "./lifepilot-prescription-v2.js";
+import { parsePerformedSlotManifest } from "../lib/performed-slot-manifest-validate.js";
 
 const LIFEPILOT_MODE = /^(1|true|yes|on)$/i.test(process.env.LIFEPILOT_MODE || "");
+const PERFORMED_CONTRACT_VERSION = 1;
+const OPENGYM_INTEGRATION_CONTRACT_VERSION = 1;
 const SERVICE_SECRET = process.env.LIFEPILOT_OPENGYM_SERVICE_SECRET || process.env.OPENGYM_SERVICE_SECRET || "";
 const COMPLETION_URL =
   process.env.LIFEPILOT_COMPLETION_URL || "http://host.docker.internal:3000/api/integrations/opengym/completions";
@@ -152,49 +155,6 @@ function buildInitialState(bodyweightKg, seeded = null) {
   }
 
   return state;
-}
-
-function normalizeWorkoutCompletion(workout, context) {
-  const exercises = (workout.entries || []).map((entry, index) => {
-    const sets = (entry.sets || [])
-      .filter((set) => set.done)
-      .map((set, setIndex) => ({
-        setNumber: setIndex + 1,
-        weightKg: set.w != null ? Number(set.w) : null,
-        reps: set.r != null ? Number(set.r) : null,
-        seconds: set.sec != null ? Number(set.sec) : null,
-        rir: set.rir != null ? Number(set.rir) : null,
-        rpe: set.rpe != null ? Number(set.rpe) : null,
-        completed: true,
-        warmup: !!set.warmup,
-      }));
-
-    return {
-      exerciseId: entry.id,
-      exerciseName: entry.name || openGymExerciseName(entry.id),
-      sets,
-      sortOrder: index,
-    };
-  });
-
-  const timing = completionTiming(workout);
-  console.info("[workout-session] completion", {
-    sessionId: workout.id,
-    durationSeconds: timing.durationSeconds,
-  });
-  return {
-    externalSessionId: workout.id,
-    profileId: context.profileId,
-    openGymUserId: context.openGymUserId,
-    wellnessOccurrenceId: context.wellnessOccurrenceId || null,
-    externalRoutineId: workout.routineId || context.routineId || null,
-    routineName: workout.name || null,
-    startedAt: timing.startedAt,
-    completedAt: timing.completedAt,
-    durationSeconds: timing.durationSeconds,
-    exercises,
-    rawEnginePayload: workout,
-  };
 }
 
 function catalogueEq(exerciseId) {
@@ -573,6 +533,18 @@ export function registerLifePilotRoutes(routes, deps) {
       prescription = sanitizeSessionPrescription(body.prescription);
     }
 
+    if (body.performedSlotManifest != null) {
+      if (Number(body.performedContractVersion) !== PERFORMED_CONTRACT_VERSION) {
+        return json(res, 400, { error: "incompatible_performed_contract" });
+      }
+      if (Number(body.openGymIntegrationContractVersion) !== OPENGYM_INTEGRATION_CONTRACT_VERSION) {
+        return json(res, 400, { error: "incompatible_performed_contract" });
+      }
+      if (!parsePerformedSlotManifest(body.performedSlotManifest)) {
+        return json(res, 400, { error: "invalid_performed_manifest" });
+      }
+    }
+
     schedulePendingFlush(completionRelay);
     const exp = Date.now() + 5 * 60 * 1000;
     const token = signBridgeToken({
@@ -584,6 +556,9 @@ export function registerLifePilotRoutes(routes, deps) {
       wellnessOccurrenceId: body.wellnessOccurrenceId || null,
       bodyweightKg: body.bodyweightKg != null ? Number(body.bodyweightKg) : null,
       prescription,
+      performedContractVersion: body.performedContractVersion ?? null,
+      openGymIntegrationContractVersion: body.openGymIntegrationContractVersion ?? null,
+      performedSlotManifest: body.performedSlotManifest ?? null,
       exp,
     });
 
@@ -630,6 +605,9 @@ export function registerLifePilotRoutes(routes, deps) {
           wellnessOccurrenceId: payload.wellnessOccurrenceId || null,
           bodyweightKg: payload.bodyweightKg ?? null,
           prescription: payload.prescription ?? null,
+          performedContractVersion: payload.performedContractVersion ?? null,
+          openGymIntegrationContractVersion: payload.openGymIntegrationContractVersion ?? null,
+          performedSlotManifest: payload.performedSlotManifest ?? null,
         },
       },
       { "Set-Cookie": sessionCookie(user) },
