@@ -808,4 +808,12 @@ test("MASIS-307 R17 rejects incompatible performed contract at session start", a
   );
   assert.equal(exchanged.status, 200);
   assert.ok(exchanged.body.context.performedSlotManifest);
+
+  const invalidManifest = await call("POST /integrations/lifepilot/session", {
+    ...base,
+    performedContractVersion: 1,
+    performedSlotManifest: { manifestVersion: 1, bad: true },
+  });
+  assert.equal(invalidManifest.status, 400);
+  assert.equal(invalidManifest.body.error, "invalid_performed_manifest");
 });

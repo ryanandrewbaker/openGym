@@ -26,6 +26,7 @@ import {
   resolveV2ValidationRoutine,
   validateFullV2SessionPrescription,
 } from "./lifepilot-prescription-v2.js";
+import { parsePerformedSlotManifest } from "../lib/performed-slot-manifest-validate.js";
 
 const LIFEPILOT_MODE = /^(1|true|yes|on)$/i.test(process.env.LIFEPILOT_MODE || "");
 const PERFORMED_CONTRACT_VERSION = 1;
@@ -586,7 +587,7 @@ export function registerLifePilotRoutes(routes, deps) {
       if (Number(body.openGymIntegrationContractVersion) !== OPENGYM_INTEGRATION_CONTRACT_VERSION) {
         return json(res, 400, { error: "incompatible_performed_contract" });
       }
-      if (!body.performedSlotManifest || typeof body.performedSlotManifest !== "object") {
+      if (!parsePerformedSlotManifest(body.performedSlotManifest)) {
         return json(res, 400, { error: "invalid_performed_manifest" });
       }
     }
