@@ -28,6 +28,8 @@ import {
 } from "./lifepilot-prescription-v2.js";
 
 const LIFEPILOT_MODE = /^(1|true|yes|on)$/i.test(process.env.LIFEPILOT_MODE || "");
+const PERFORMED_CONTRACT_VERSION = 1;
+const OPENGYM_INTEGRATION_CONTRACT_VERSION = 1;
 const SERVICE_SECRET = process.env.LIFEPILOT_OPENGYM_SERVICE_SECRET || process.env.OPENGYM_SERVICE_SECRET || "";
 const COMPLETION_URL =
   process.env.LIFEPILOT_COMPLETION_URL || "http://host.docker.internal:3000/api/integrations/opengym/completions";
@@ -575,6 +577,18 @@ export function registerLifePilotRoutes(routes, deps) {
       }
     } else {
       prescription = sanitizeSessionPrescription(body.prescription);
+    }
+
+    if (body.performedSlotManifest != null) {
+      if (Number(body.performedContractVersion) !== PERFORMED_CONTRACT_VERSION) {
+        return json(res, 400, { error: "incompatible_performed_contract" });
+      }
+      if (Number(body.openGymIntegrationContractVersion) !== OPENGYM_INTEGRATION_CONTRACT_VERSION) {
+        return json(res, 400, { error: "incompatible_performed_contract" });
+      }
+      if (!body.performedSlotManifest || typeof body.performedSlotManifest !== "object") {
+        return json(res, 400, { error: "invalid_performed_manifest" });
+      }
     }
 
     schedulePendingFlush(completionRelay);
