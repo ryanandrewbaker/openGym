@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { validateFullV3SessionPrescription } from "../lib/lifepilot-prescription-v3-validate.js";
 import { registerLifePilotRoutes } from "./lifepilot.js";
 import { routineMappingsFromState } from "./lifepilot-schedule.js";
 import { LEGACY_ADJUSTABLE_DUMBBELL_LOADS } from "../lib/equipment-core.js";
@@ -816,4 +817,72 @@ test("MASIS-307 R17 rejects incompatible performed contract at session start", a
   });
   assert.equal(invalidManifest.status, 400);
   assert.equal(invalidManifest.body.error, "invalid_performed_manifest");
+});
+
+test("MASIS-308 v3 prescription with warm-ups requires performed manifest on session", async () => {
+  const { call, dataDir } = makeHarness();
+  const profileId = "profile-v3-warmup-manifest";
+  const provisioned = await call("POST /integrations/lifepilot/provision", {
+    profileId,
+    displayName: "Ryan",
+  });
+  const openGymUserId = provisioned.body.openGymUserId;
+  const routineId = provisioned.body.routines[0].openGymRoutineId;
+  const stateFile = path.join(dataDir, `state-${openGymUserId}.json`);
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  const routine = state.routines.find((row) => row.id === routineId);
+  const buildPlannedSlots = (entry, withWarmup) => {
+    const workingCount = entry.sets;
+    const plannedSlots = [];
+    let executionOrder = 1;
+    if (withWarmup) {
+      plannedSlots.push({
+        prescriptionPlannedSlotId: `b1111111-b222-c333-d444-e5555555${entry.id}`,
+        type: "warmup",
+        typeOrdinal: 1,
+        executionOrder,
+        loadKg: 15,
+        reps: 8,
+      });
+      executionOrder += 1;
+    }
+    for (let index = 0; index < workingCount; index += 1) {
+      plannedSlots.push({
+        prescriptionPlannedSlotId: `c1111111-b222-c333-d444-e5555${entry.id}${String(index).padStart(2, "0")}`,
+        type: "working",
+        typeOrdinal: index + 1,
+        executionOrder,
+        loadKg: entry.weight ?? 10,
+        reps: entry.reps ?? 9,
+      });
+      executionOrder += 1;
+    }
+    return plannedSlots;
+  };
+
+  const prescription = validateFullV3SessionPrescription(
+    {
+      prescriptionContractVersion: 3,
+      prescriptionCoverage: "full",
+      exercises: routine.ex.map((entry, index) => ({
+        routineSlotId: `a1111111-b222-c333-d444-e5555555${entry.id}`,
+        exerciseId: entry.id,
+        sets: entry.sets,
+        repsMin: entry.reps ?? 9,
+        repsMax: entry.reps ?? 9,
+        plannedSlots: buildPlannedSlots(entry, index === 0),
+      })),
+    },
+    routine,
+  );
+
+  const rejected = await call("POST /integrations/lifepilot/session", {
+    profileId,
+    openGymUserId,
+    externalSessionId: "v3-no-manifest",
+    routineId,
+    prescription,
+  });
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.body.error, "incompatible_performed_contract");
 });

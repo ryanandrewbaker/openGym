@@ -4,6 +4,10 @@ import {
   routineShapeForV2Validation,
   validateFullV2SessionPrescription,
 } from "./lifepilot-prescription-v2-validate.js";
+import {
+  INVALID_V3_PRESCRIPTION,
+  validateFullV3SessionPrescription,
+} from "./lifepilot-prescription-v3-validate.js";
 
 export {
   INVALID_V2_PRESCRIPTION,
@@ -16,6 +20,27 @@ export {
 export function findLifePilotPrescription(prescriptions, exerciseId) {
   if (!Array.isArray(prescriptions) || !exerciseId) return null;
   return prescriptions.find((entry) => String(entry.exerciseId) === String(exerciseId)) ?? null;
+}
+
+export function buildSetsFromV3PlannedSlots(exercise) {
+  const planned = [...(exercise?.plannedSlots || [])].sort(
+    (a, b) => a.executionOrder - b.executionOrder,
+  );
+  return planned.map((slot) => {
+    const row = {
+      r: slot.reps,
+      done: false,
+      warmup: slot.type === "warmup",
+      setId: slot.prescriptionPlannedSlotId,
+      origin: "prescribed",
+      type: slot.type,
+      typeOrdinal: slot.typeOrdinal,
+    };
+    if (slot.loadKg != null && Number.isFinite(Number(slot.loadKg))) {
+      row.w = Number(slot.loadKg);
+    }
+    return row;
+  });
 }
 
 export function buildSetsFromLifePilotPrescription(prescription, { v2 = false } = {}) {
@@ -61,6 +86,37 @@ export function applyLifePilotPrescription(sets, prescription) {
     plan.weight = loadKg;
   }
   return applyPrescription(sets, plan);
+}
+
+export function buildEntryFromV3Prescription(cfg, prescription) {
+  const workingSlots = (prescription.plannedSlots || []).filter((slot) => slot.type === "working");
+  const setsCount = Math.max(1, Number(prescription.sets) || workingSlots.length || 1);
+  const repsMin = Number(prescription.repsMin) || Number(cfg.reps) || 1;
+  const repsMax = Number(prescription.repsMax) || Number(cfg.reps) || repsMin;
+  const loadKg = prescription.loadKg == null ? null : Number(prescription.loadKg);
+  const target = {
+    ...cfg,
+    sets: setsCount,
+    reps: repsMin === repsMax ? repsMin : repsMax,
+    repsMin,
+    repsMax,
+  };
+  if (loadKg != null && Number.isFinite(loadKg)) {
+    target.weight = loadKg;
+  } else {
+    delete target.weight;
+  }
+  return {
+    id: cfg.id,
+    sg: cfg.sg,
+    target,
+    plan: {
+      kind: "lifepilot",
+      reps: repsMin,
+      sets: setsCount,
+    },
+    sets: buildSetsFromV3PlannedSlots(prescription),
+  };
 }
 
 export function buildEntryFromLifePilotPrescription(cfg, prescription, { v2 = false } = {}) {
@@ -144,6 +200,14 @@ export function buildWorkoutEntries(st, routine, prescriptionList, helpers, { ex
       throw new Error(INVALID_V2_PRESCRIPTION);
     }
     const validated = routineShapeForV2Validation(st, routine, externalSessionId);
+    if (prescriptionList.prescriptionContractVersion === 3) {
+      const full = validateFullV3SessionPrescription(prescriptionList, validated);
+      const templateById = new Map((routine.ex || []).map((cfg) => [String(cfg.id), cfg]));
+      const ordered = (validated.ex || []).map((slot) =>
+        exerciseCfgForFrozenSlot(st, externalSessionId, slot, templateById));
+      return ordered.map((cfg, index) =>
+        buildEntryFromV3Prescription(cfg, full.exercises[index]));
+    }
     const full = validateFullV2SessionPrescription(prescriptionList, validated);
     const templateById = new Map((routine.ex || []).map((cfg) => [String(cfg.id), cfg]));
     const ordered = (validated.ex || []).map((slot) =>

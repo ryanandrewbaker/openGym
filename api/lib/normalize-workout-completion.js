@@ -14,6 +14,10 @@ export function normalizeWorkoutCompletion(workout, context) {
         rpe: set.rpe != null ? Number(set.rpe) : null,
         completed: true,
         warmup: !!set.warmup,
+        ...(typeof set.setId === "string" && set.setId.trim() ? { setId: set.setId } : {}),
+        ...(set.origin === "prescribed" || set.origin === "user_added" ? { origin: set.origin } : {}),
+        ...(set.type === "warmup" || set.type === "working" ? { type: set.type } : {}),
+        ...(Number.isFinite(Number(set.typeOrdinal)) ? { typeOrdinal: Number(set.typeOrdinal) } : {}),
       }));
 
     return {
