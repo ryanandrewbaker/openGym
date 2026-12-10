@@ -64,9 +64,11 @@ export function notifyLpWorkoutDiscarded(sessionId) {
 
 export function notifyLpSetChanged(change) {
   if (!isLpWorkoutMode()) return
+  const payload = buildLpOutgoingOccurrence(change)
+  if (!payload?.exerciseId) return
   postLifePilotMessage({
     type: 'lifepilot-set-changed',
-    ...change,
+    ...payload,
   })
 }
 
@@ -74,9 +76,11 @@ let applyingRemoteSnapshot = false
 
 export function notifyLpSelectionChanged(change) {
   if (!isLpWorkoutMode() || applyingRemoteSnapshot) return
+  const payload = buildLpOutgoingOccurrence(change)
+  if (!payload?.exerciseId) return
   postLifePilotMessage({
     type: 'lifepilot-selection-changed',
-    ...change,
+    ...payload,
   })
 }
 
@@ -90,14 +94,17 @@ export function notifyLpWebOverlay(open) {
   postLifePilotMessage({ type: open ? 'lifepilot-web-overlay-opened' : 'lifepilot-web-overlay-closed' })
 }
 
-export function notifyLpExerciseSelected(exerciseId) {
-  if (!isLpWorkoutMode() || !exerciseId) return
+export function notifyLpExerciseSelected(selection) {
+  if (!isLpWorkoutMode()) return
+  const payload = buildLpOutgoingOccurrence(selection)
+  if (!payload?.exerciseId) return
   postLifePilotMessage({
     type: 'lifepilot-exercise-selected',
-    exerciseId: String(exerciseId),
+    ...payload,
   })
 }
 
+let lastCanonicalPlan = null
 let lastPaintedCursor = null
 let lastPaintedRevision = -1
 let lastPaintedSessionId = null
@@ -157,6 +164,91 @@ export function resetLpExecutionPaintState() {
   clearLpExecutionPaintRevisionState()
   attachedEngineSessionId = null
   attachedExternalSessionId = null
+  lastCanonicalPlan = null
+}
+
+/** Plan row aligned with LifePilot execution snapshot (set when painting canonical state). */
+export function currentLpCanonicalPlan() {
+  return lastCanonicalPlan
+}
+
+/**
+ * Occurrence identity for outgoing bridge messages.
+ * @param {string|number|{ exerciseId?: string, entryIndex?: number, routineSlotId?: string }} selection
+ */
+export function buildLpOutgoingOccurrence(selection) {
+  if (selection == null) return null
+  if (typeof selection === 'string' || typeof selection === 'number') {
+    return { exerciseId: String(selection) }
+  }
+  const payload = { ...selection }
+  if (payload.exerciseId != null) payload.exerciseId = String(payload.exerciseId)
+  if (payload.routineSlotId != null) payload.routineSlotId = String(payload.routineSlotId)
+  if (Number.isInteger(payload.entryIndex) && payload.routineSlotId && !Number.isInteger(payload.routineSlotIndex)) {
+    payload.routineSlotIndex = payload.entryIndex
+  }
+  return payload
+}
+
+/** Resolve bridge occurrence fields for an OpenGym entry index (hosted workouts). */
+export function lpOccurrenceFromEntry(active, entryIndex, plan = lastCanonicalPlan) {
+  const entry = active?.entries?.[entryIndex]
+  if (!entry) return null
+  const out = {
+    exerciseId: String(entry.id),
+    entryIndex,
+  }
+  if (!Array.isArray(plan) || !plan.length) return out
+  const aligned = resolveEntryIndexForPlan(active.entries, plan, entryIndex)
+  if (aligned < 0) return out
+  const planRow = plan[aligned]
+  if (planRow?.routineSlotId) {
+    out.routineSlotId = String(planRow.routineSlotId)
+    out.routineSlotIndex = aligned
+  }
+  return out
+}
+
+function resolveEntryIndexForPlan(entries, plan, exerciseIndex) {
+  if (!Array.isArray(entries)) return -1
+  if (!Number.isInteger(exerciseIndex) || exerciseIndex < 0) return -1
+  if (!Array.isArray(plan) || plan.length === 0) {
+    return exerciseIndex < entries.length ? exerciseIndex : -1
+  }
+  if (exerciseIndex >= plan.length || exerciseIndex >= entries.length) return -1
+  const planRow = plan[exerciseIndex]
+  const entry = entries[exerciseIndex]
+  if (!planRow || !entry) return -1
+  if (String(entry.id) !== String(planRow.exerciseId)) return -1
+  return exerciseIndex
+}
+
+function resolveEntryIndexForPerformed(entries, plan, performed) {
+  if (!Array.isArray(entries) || !performed) return -1
+  if (!Array.isArray(plan) || plan.length === 0) {
+    const exerciseId = performed.exerciseId != null ? String(performed.exerciseId) : null
+    if (!exerciseId) return -1
+    const entryMatches = entries
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => String(entry.id) === exerciseId)
+    if (entryMatches.length === 1) return entryMatches[0].index
+    return -1
+  }
+  const slotId = performed.routineSlotId != null ? String(performed.routineSlotId) : null
+  if (slotId) {
+    const planIndex = plan.findIndex((row) => row.routineSlotId != null && String(row.routineSlotId) === slotId)
+    if (planIndex >= 0) return resolveEntryIndexForPlan(entries, plan, planIndex)
+    return -1
+  }
+  const exerciseId = performed.exerciseId != null ? String(performed.exerciseId) : null
+  if (!exerciseId) return -1
+  const planMatches = plan
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => String(row.exerciseId) === exerciseId)
+  if (planMatches.length === 1) {
+    return resolveEntryIndexForPlan(entries, plan, planMatches[0].index)
+  }
+  return -1
 }
 
 export function isApplyingRemoteSnapshot() {
@@ -167,6 +259,7 @@ export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, s
   if (!snapshot || typeof update !== 'function') return
   if (!snapshotMatchesAttached(snapshot)) return
   bindLpCanonicalExecutionSession(snapshot)
+  lastCanonicalPlan = Array.isArray(snapshot.plan) ? snapshot.plan : null
   const paintSessionKey = String(snapshot.sessionId ?? snapshot.externalSessionId ?? '')
   const revision = snapshot.cursor?.revision
   if (Number.isInteger(revision) && revision < lastPaintedRevision) {
@@ -177,8 +270,11 @@ export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, s
     update((state) => {
       const active = state.active
       if (!active?.entries) return
+      const plan = snapshot.plan || []
       for (const performed of snapshot.performed || []) {
-        const entry = active.entries.find((item) => String(item.id) === String(performed.exerciseId))
+        const entryIndex = resolveEntryIndexForPerformed(active.entries, plan, performed)
+        if (entryIndex < 0) continue
+        const entry = active.entries[entryIndex]
         if (!entry) continue
         for (const set of performed.sets || []) {
           if (set.warmup) continue
@@ -196,14 +292,11 @@ export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, s
           if (set.reps != null) row.r = set.reps
         }
       }
-      const plan = snapshot.plan || []
       const exerciseIndex = snapshot.cursor?.exerciseIndex
       const setIndex = snapshot.cursor?.setIndex
       if (Number.isInteger(exerciseIndex) && Number.isInteger(setIndex)) {
         const planExercise = plan[exerciseIndex]
-        const entryIndex = planExercise
-          ? active.entries.findIndex((item) => String(item.id) === String(planExercise.exerciseId))
-          : exerciseIndex
+        const entryIndex = resolveEntryIndexForPlan(active.entries, plan, exerciseIndex)
         const sessionId = paintSessionKey
         const cursorMoved = !lastPaintedCursor
           || lastPaintedCursor.sessionId !== sessionId
