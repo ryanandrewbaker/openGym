@@ -70,7 +70,8 @@ jobs:
       - name: Build API production image
         run: docker build -f api/Dockerfile -t opengym-api:ci .
       - name: Smoke production module graph
-        run: docker run --rm opengym-api:ci node --input-type=module -e "import { validateFullV2SessionPrescription } from './integrations/lifepilot-prescription-v2.js'; console.log(typeof validateFullV2SessionPrescription)"
+        run: |
+          docker run --rm opengym-api:ci node --input-type=module -e "import { validateFullV2SessionPrescription } from './integrations/lifepilot-prescription-v2.js'; import { validateFullV3SessionPrescription } from './lib/lifepilot-prescription-v3-validate.js'; import './integrations/lifepilot.js'; console.log(typeof validateFullV2SessionPrescription, typeof validateFullV3SessionPrescription)"
 
   mcp:
     runs-on: ubuntu-latest
