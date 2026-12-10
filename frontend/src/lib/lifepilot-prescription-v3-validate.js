@@ -53,6 +53,7 @@ export function validateFullV3SessionPrescription(value, routine) {
   }
 
   const routineSlotIds = new Set();
+  const globalPlannedSlotIds = new Set();
 
   const exercises = value.exercises.map((exercise, index) => {
     const expectedId = String(routine.ex[index]?.id ?? "");
@@ -118,6 +119,13 @@ export function validateFullV3SessionPrescription(value, routine) {
     };
     assertConsecutiveOrdinals("warmup");
     assertConsecutiveOrdinals("working");
+
+    for (const slot of plannedSlots) {
+      if (globalPlannedSlotIds.has(slot.prescriptionPlannedSlotId)) {
+        throw new Error(INVALID_V3_PRESCRIPTION);
+      }
+      globalPlannedSlotIds.add(slot.prescriptionPlannedSlotId);
+    }
 
     const warmupOrdinals = new Set(
       plannedSlots.filter((slot) => slot.type === "warmup").map((slot) => slot.typeOrdinal),
