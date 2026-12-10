@@ -340,8 +340,12 @@ describe("MASIS-157 full v2 frozen prescription", () => {
       const value = full();
       mutate(value);
       const helpers = forbidden();
+      const expectedError =
+        value.prescriptionContractVersion === 3
+          ? "invalid_v3_prescription"
+          : "invalid_v2_prescription";
       expect(() => buildWorkoutEntries(openGymState(), routine, value, helpers))
-        .toThrow("invalid_v2_prescription");
+        .toThrow(expectedError);
       for (const fn of Object.values(helpers)) expect(fn).not.toHaveBeenCalled();
     }
   });
@@ -385,5 +389,136 @@ describe("MASIS-157 full v2 frozen prescription", () => {
     expect(entries).toHaveLength(2);
     expect(entries[0].sets.map((s) => s.w)).toEqual([34, 36]);
     expect(entries[1].sets.map((s) => s.w)).toEqual([30, 30]);
+  });
+
+  it("MASIS-308 builds warm-up rows ahead of working rows for v3 prescriptions", () => {
+    const prescription = {
+      prescriptionContractVersion: 3,
+      prescriptionCoverage: "full",
+      exercises: [
+        {
+          routineSlotId: "slot-lateral",
+          exerciseId: LATERAL,
+          sets: 3,
+          repsMin: 12,
+          repsMax: 12,
+          loadKg: 10,
+          plannedSlots: [
+            {
+              prescriptionPlannedSlotId: "lat-1",
+              type: "working",
+              typeOrdinal: 1,
+              executionOrder: 1,
+              loadKg: 10,
+              reps: 12,
+            },
+            {
+              prescriptionPlannedSlotId: "lat-2",
+              type: "working",
+              typeOrdinal: 2,
+              executionOrder: 2,
+              loadKg: 10,
+              reps: 12,
+            },
+            {
+              prescriptionPlannedSlotId: "lat-3",
+              type: "working",
+              typeOrdinal: 3,
+              executionOrder: 3,
+              loadKg: 10,
+              reps: 12,
+            },
+          ],
+        },
+        {
+          routineSlotId: "slot-bench",
+          exerciseId: BENCH,
+          sets: 3,
+          repsMin: 9,
+          repsMax: 9,
+          loadKg: 38,
+          plannedSlots: [
+            {
+              prescriptionPlannedSlotId: "warm-1",
+              type: "warmup",
+              typeOrdinal: 1,
+              executionOrder: 1,
+              loadKg: 15,
+              reps: 8,
+            },
+            {
+              prescriptionPlannedSlotId: "work-1",
+              type: "working",
+              typeOrdinal: 1,
+              executionOrder: 2,
+              loadKg: 38,
+              reps: 9,
+            },
+            {
+              prescriptionPlannedSlotId: "work-2",
+              type: "working",
+              typeOrdinal: 2,
+              executionOrder: 3,
+              loadKg: 38,
+              reps: 9,
+            },
+            {
+              prescriptionPlannedSlotId: "work-3",
+              type: "working",
+              typeOrdinal: 3,
+              executionOrder: 4,
+              loadKg: 38,
+              reps: 9,
+            },
+          ],
+        },
+        {
+          routineSlotId: "slot-curl",
+          exerciseId: CURL,
+          sets: 3,
+          repsMin: 10,
+          repsMax: 10,
+          loadKg: 15,
+          plannedSlots: [
+            {
+              prescriptionPlannedSlotId: "curl-1",
+              type: "working",
+              typeOrdinal: 1,
+              executionOrder: 1,
+              loadKg: 15,
+              reps: 10,
+            },
+            {
+              prescriptionPlannedSlotId: "curl-2",
+              type: "working",
+              typeOrdinal: 2,
+              executionOrder: 2,
+              loadKg: 15,
+              reps: 10,
+            },
+            {
+              prescriptionPlannedSlotId: "curl-3",
+              type: "working",
+              typeOrdinal: 3,
+              executionOrder: 3,
+              loadKg: 15,
+              reps: 10,
+            },
+          ],
+        },
+      ],
+    };
+    const entries = startWorkout(openGymState(), prescription);
+    expect(entries).toHaveLength(3);
+    const bench = entries.find((entry) => entry.id === BENCH);
+    expect(bench.sets).toHaveLength(4);
+    expect(bench.sets[0]).toMatchObject({
+      warmup: true,
+      w: 15,
+      r: 8,
+      setId: "warm-1",
+      origin: "prescribed",
+    });
+    expect(bench.sets.filter((set) => !set.warmup)).toHaveLength(3);
   });
 });

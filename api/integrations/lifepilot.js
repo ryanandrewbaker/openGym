@@ -26,6 +26,7 @@ import {
   resolveV2ValidationRoutine,
   validateFullV2SessionPrescription,
 } from "./lifepilot-prescription-v2.js";
+import { validateFullV3SessionPrescription } from "../lib/lifepilot-prescription-v3-validate.js";
 import { parsePerformedSlotManifest } from "../lib/performed-slot-manifest-validate.js";
 
 const LIFEPILOT_MODE = /^(1|true|yes|on)$/i.test(process.env.LIFEPILOT_MODE || "");
@@ -525,9 +526,17 @@ export function registerLifePilotRoutes(routes, deps) {
       const routine = resolveV2ValidationRoutine(state, routineId, externalSessionId);
       if (!routine) return json(res, 404, { error: "routine_not_found" });
       try {
-        prescription = validateFullV2SessionPrescription(body.prescription, routine);
+        if (body.prescription?.prescriptionContractVersion === 3) {
+          prescription = validateFullV3SessionPrescription(body.prescription, routine);
+        } else {
+          prescription = validateFullV2SessionPrescription(body.prescription, routine);
+        }
       } catch {
-        return json(res, 400, { error: "invalid_v2_prescription" });
+        const error =
+          body.prescription?.prescriptionContractVersion === 3
+            ? "invalid_v3_prescription"
+            : "invalid_v2_prescription";
+        return json(res, 400, { error });
       }
     } else {
       prescription = sanitizeSessionPrescription(body.prescription);
