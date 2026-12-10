@@ -92,8 +92,8 @@ Cursor must **not** transition **Refinement → Ready**, **Review and Test → I
 - ChatGPT and the user refine product intent; the Jira issue records approved outcomes, acceptance criteria and decisions. Cursor verifies current implementation and recommends how to deliver within the approved baseline.
 - Before every code or configuration edit: classify Jira status and sprint state:
   - **Ready is initiation.** The issue must currently be Ready, belong to an **active** sprint, satisfy Epic rules for Stories, have readable DoR, and have a Jira comment explicitly authorising **Ready → In Progress** (or continuation under In Progress rules). With that authorisation, transition Ready → In Progress and read status back before any edit. Ready alone is not permission to edit. An expedited exception may waive only readiness steps explicitly recorded on the issue with user approval; any applicable DoR criterion still **Outstanding** and not waived still blocks delivery.
-  - **In Progress is continuation.** Confirm the issue previously reached Ready (changelog/history), active sprint membership, approved baseline, and no unresolved material scope change. After **Review and Test**, resuming implementation requires an explicit user/ChatGPT Jira-comment authorising **Review and Test → In Progress** before any edit. Implementation and developer tests occur here; **prepare PRs but do not merge**. Commits/pushes require applicable Jira-comment and repository approvals.
-  - **Review and Test is review, merge and integrated verification.** No new implementation edits. Perform independent fresh-context review, run checks, obtain **separate Jira-comment approval for each PR merge**, merge only into the repository’s **authorised production source branch**, then verify integrated/deployed behaviour and record results. Failed verification requires documented approved rework (return to In Progress by user/ChatGPT, not Cursor unless later redefined).
+  - **In Progress is continuation.** Confirm the issue previously reached Ready (changelog/history), active sprint membership, approved baseline, and no unresolved material scope change. After **Review and Test**, resuming implementation requires an explicit user/ChatGPT Jira-comment authorising **Review and Test → In Progress** before any edit. Implementation and **developer verification** (see **Developer verification gate**) occur here; **prepare PRs but do not merge**. Do not present work as ready for independent review until that gate is satisfied. Commits/pushes require applicable Jira-comment and repository approvals.
+  - **Review and Test is review, merge and integrated verification.** No new implementation edits. **Independent fresh-context review follows** completed **developer verification**; it is **not** a substitute for that gate and must **not** be the primary mechanism for discovering basic implementation or integration failures. Perform independent review, run checks, obtain **separate Jira-comment approval for each PR merge**, merge only into the repository’s **authorised production source branch**, then verify integrated/deployed behaviour and record results. Failed verification requires documented approved rework (return to In Progress by user/ChatGPT, not Cursor unless later redefined).
   - **Backlog, Refinement, Resolved, and any other status stop the edit.** Resolved is closed. Do not weaken these gates.
 - Material scope or architecture changes require user approval. Do not rewrite accepted criteria silently.
 - Do not conflate development with delivery: no commits, pushes, merges, production changes, TestFlight or public website deploys without appropriate Jira-comment and repository authorisation.
@@ -109,13 +109,30 @@ For ordinary changes, a **fresh-context AI reviewer** on the final diff is suffi
 - Merging to an authorised production source branch may enable or trigger production deployment (automatically or via separate scripts). A merge is not proof production updated or that acceptance criteria pass.
 - **Done is not Released.** Deployment requires separate explicit authorisation and verification.
 
+## Developer verification gate (before independent review)
+
+During **In Progress**, before Cursor **presents implementation as ready for independent review**, **recommends** **In Progress → Review and Test**, or performs that transition when separately authorised, the implementing agent **must** satisfy this gate. It does **not** add a Jira approval stage; it does **not** replace Jira-comment authorisation for **In Progress → Review and Test**, independent fresh-context review, per-PR merge approval, deployment authorisation, or human/ChatGPT-only **Resolved** closure.
+
+**Independent review is not a substitute** for this gate and must **not** be treated as the primary way to discover basic implementation or integration failures. Developer verification is the implementing agent’s obligation **before** handoff to review.
+
+1. **Run applicable automated checks** — builds, type checks, unit tests and integration tests that match the approved scope and affected repositories. Record exact commands and real outcomes (passed / failed / blocked / deferred / not run / N/A).
+2. **Verify the real end-to-end path** — exercise the actual application integration path against the Story acceptance criteria (web, API, engine, paired services as applicable). Do **not** use mocks or stubs of the **delivered** behaviour as a substitute when a real integration or E2E path is feasible with local or disposable infrastructure.
+3. **Manual, simulator and device verification** — include applicable manual UI, simulator, and physical device checks in this gate (including real iPhone, Apple Watch, HealthKit, GPS or WatchConnectivity when the Story requires them). Do not claim such verification unless it was actually performed.
+4. **Cross-repository changes** — when the Story affects more than one Masis repository, **execute paired integration tests** (or equivalent coordinated verification) on **compatible versions** of the changed branches. Single-repo green is insufficient for cross-repo claims.
+5. **Evidence binds to the presented changeset** — verification evidence must correspond to the **final implementation and branch/commit versions** presented for independent review (name branch(es), commit SHA(s) and PR head(s) in Jira evidence). Subsequent implementation changes that affect verified behaviour **invalidate** affected evidence; re-run applicable verification before presenting as review-ready again.
+6. **Correct and repeat** — when verification fails within approved scope, fix autonomously and re-run the **full applicable** verification until it passes or a deferral path below applies.
+7. **Suspected pre-existing failures** — before blaming the implementation, demonstrate the same failure on the **unchanged baseline** using the **same** verification commands (authorised production source branch or an explicitly recorded baseline revision).
+8. **Review-ready threshold** — present implementation as ready for independent review **only when** all **non-deferred** applicable steps above have **passed**. **Preparing** a test harness, fixture or script is **not** equivalent to **executing** it.
+
+**Deferral (not waiver by Cursor):** When required verification cannot reasonably be executed because of physical hardware, infrastructure, external dependencies, credentials or permissions, record the **specific** blocker. Cursor **cannot** independently waive required verification. Obtain **explicit user/ChatGPT authorisation recorded on the Jira issue** to defer that verification. Deferred checks remain **outstanding** against the applicable **Definition of Done**, release or deployment gate until executed and recorded; do not classify deferred or unexecuted checks as passed.
+
 ## Completion gate
 
 **Jira status mapping:** The board column **Done** contains the actual Jira workflow status **Resolved** (status ID `5`, Done category). All Definition of Done requirements apply **before** a human/ChatGPT transition to **Resolved**. Cursor **must not** transition to Resolved.
 
 - Work proceeds In Progress → Review and Test → (approved rework) In Progress → Review and Test → **Resolved** by user/ChatGPT only.
 - Verification must describe exact commands/checks and real outcomes. Distinguish passed, failed, blocked, not run and N/A with reasons. Do not claim physical device, simulator, HealthKit, GPS, WatchConnectivity or manual UI verification unless it was actually performed.
-- Require independent fresh-context review for substantive changes; self-review alone is not proof.
+- Require independent fresh-context review for substantive changes; self-review alone is not proof. Independent review does not replace the **developer verification gate** or satisfy deferred verification still outstanding on the issue.
 - Maintain canonical feature documents' distinction between **approved intent** and **verified implementation**; sync affected repository-specific documentation.
 - Record test evidence, independent review, affected repo matrix, PR/commit references, documentation updates and remaining risks on the *existing* Jira issue.
 - Cursor may **recommend** closure when DoD evidence is complete; it must not perform the transition.
@@ -130,6 +147,7 @@ For ordinary changes, a **fresh-context AI reviewer** on the final diff is suffi
 | Jira-comment approvals | **Cursor policy** (comments are durable evidence in Jira) |
 | Merge only in Review and Test | **Cursor policy**; GitHub branch protection not yet configured (MASIS-14) |
 | PR merge / CI gates linked to Jira | **Deferred MASIS-14** |
+| Developer verification before independent review | **Cursor policy** |
 
 Never claim Jira or GitHub enforces a gate unless integration or configuration is verified. Jira workflow transition restrictions are administrative controls separate from these Cursor instructions.
 
@@ -152,6 +170,8 @@ Copyable comment templates live in the canonical [Definition of Ready](https://m
 ## Fail-safe
 
 **Pre-edit:** Missing issue key, inactive sprint (for delivery), missing Epic on a Story, missing or invalid Jira-comment approval for the attempted action, inaccessible Jira/Confluence, inadequate readiness (including unwaived Outstanding DoR criteria), or inability to verify prior Ready for In Progress continuation—all block edits and unauthorised Jira transitions.
+
+**Before independent review presentation or In Progress → Review and Test recommendation:** Incomplete **developer verification gate** (unrun checks, harness-only preparation, unproven cross-repo pairing, stale evidence after further commits, or required checks deferred without explicit user/ChatGPT Jira authorisation) blocks presenting implementation as review-ready and blocks recommending that transition.
 
 **Before Resolved:** Missing DoD evidence blocks Cursor from recommending closure without qualification; it never blocks authorised In Progress rework. Cursor never performs Resolved.
 

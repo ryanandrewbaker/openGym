@@ -62,20 +62,31 @@ Apply the **Story-specific technical refinement gate** when the discovery is for
 5. **Phase gate.** Classify Jira status and sprint per `.cursor/rules/masis-delivery.mdc`:
    - **Ready → In Progress:** Ready status, active sprint, Story Epic parent, readable DoR, Jira comment authorising implementation start, then transition and read-back. Expedited waivers apply only to steps explicitly recorded with user approval; unwaived Outstanding DoR criteria still block delivery.
    - **In Progress:** History shows Ready was reached; active sprint; approved baseline; Jira comments for commits/pushes when required. After Review and Test, require a Jira-comment authorising **Review and Test → In Progress** before rework edits. Implement and prepare PRs; **do not merge**.
-   - **In Progress → Review and Test:** Separate Jira comment authorising the transition after implementation is ready for review.
-   - **Review and Test:** No implementation edits. Independent fresh-context review; separate Jira-comment approval per PR merge; merge only to the authorised production source branch; verify integrated/deployed behaviour; record evidence.
+   - **In Progress → Review and Test:** Separate Jira comment authorising the transition **only after** the **developer verification gate** (below) is satisfied and implementation is ready for independent review.
+   - **Review and Test:** No implementation edits. Independent fresh-context review **after** developer verification; review is not a substitute for that gate. Separate Jira-comment approval per PR merge; merge only to the authorised production source branch; verify integrated/deployed behaviour; record evidence.
    - **Backlog, Refinement, Resolved:** Stop edits. Rework to In Progress requires user/ChatGPT authorisation in Jira comments—not Cursor.
 6. Create a bounded implementation plan grounded in current code; preserve approved intent. Obtain approval for material changes.
-7. Implement only in affected repositories on the correct branches. Run focused automated verification; arrange independent fresh-context review for substantive changes.
-8. Perform applicable manual, simulator or device verification (including real iPhone/Apple Watch when required) or explicitly mark blocked. Do not claim physical device, simulator, HealthKit, GPS, WatchConnectivity or manual UI verification unless it was actually performed. Update canonical feature documentation where required.
-9. Post **Delivery Evidence** on the Jira issue: acceptance criteria mapping; per-repo matrix; commands and real results; review outcome; PR references; documentation; risks.
-10. **Never** transition to Resolved. May recommend closure to user/ChatGPT when DoD evidence is complete.
-11. Return a concise report: summary, verified results, blockers, Jira status, enforcement limits, and the one next action requiring separate approval.
-12. **Session Handover:** At the end of **every** deliver session on an active-sprint **Story**, **must** append a concise handover comment (DoR template): maintained intended sprint outcome, current state and next action; completed work; remaining work; decisions/blockers; branches/PRs/commits and verification actually performed. Do not claim tests or devices not used. **Does not apply** to general read-only repository browsing without a Story-focused governed session.
+7. Implement only in affected repositories on the correct branches.
+8. **Developer verification gate (mandatory before independent review).** Apply `.cursor/rules/masis-delivery.mdc` **Developer verification gate** in full (independent review is **not** a substitute and must not be the primary way to find basic failures):
+   - Run applicable builds, type checks, unit tests and integration tests; record commands and outcomes.
+   - Test the **actual end-to-end application path** against acceptance criteria; do not mock the delivered functionality as a substitute when real integration is feasible.
+   - Include applicable **manual, simulator and device** verification in this gate (iPhone/Watch/HealthKit when required); do not claim checks not actually performed.
+   - For cross-repository changes, **execute** paired integration tests on compatible branch versions.
+   - Tie evidence to the **branch/commit/PR head** presented for review; re-run applicable verification after further implementation changes.
+   - Fix failures within approved scope and repeat verification until successful, or follow the rule’s **deferral** path (specific blocker + **user/ChatGPT Jira authorisation**; deferred checks stay outstanding for DoD/release; Cursor cannot waive).
+   - Demonstrate suspected pre-existing failures on the unchanged baseline with the **same** commands.
+   - Present as review-ready **only when** all **non-deferred** applicable verification has **passed**. Preparing a harness is not executing it.
+9. Update canonical feature documentation where required.
+10. Post **Delivery Evidence** on the Jira issue: acceptance criteria mapping; per-repo matrix; **verified branch/commit/PR references**; commands and real results (including developer verification gate and any **deferred** checks still outstanding); review outcome; PR references; documentation; risks.
+11. **Never** transition to Resolved. May recommend closure to user/ChatGPT when DoD evidence is complete.
+12. Return a concise report: summary, verified results, blockers, Jira status, enforcement limits, and the one next action requiring separate approval. Do not report review-ready unless the developer verification gate is satisfied.
+13. **Session Handover:** At the end of **every** deliver session on an active-sprint **Story**, **must** append a concise handover comment (DoR template): maintained intended sprint outcome, current state and next action; completed work; remaining work; decisions/blockers; branches/PRs/commits and verification actually performed. Do not claim tests or devices not used. **Does not apply** to general read-only repository browsing without a Story-focused governed session.
 
 ## Fail-closed requirements
 
 **Pre-edit:** Missing key, inactive sprint (for delivery), Story without Epic, missing/invalid approval comment, inaccessible MCP, unwaived Outstanding DoR criteria, or unverified Ready history blocks edits and unauthorised transitions.
+
+**Pre–independent-review:** Unsatisfied **developer verification gate** (including stale evidence or unapproved deferrals) blocks presenting implementation as review-ready and blocks recommending **In Progress → Review and Test**.
 
 **Merge:** Only in Review and Test with per-PR Jira-comment merge approval acknowledging deployment consequences.
 
