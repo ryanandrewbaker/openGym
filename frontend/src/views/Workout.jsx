@@ -197,7 +197,7 @@ function ActiveWorkout() {
   const mutEntry = (idx, fn) => update(s => { fn(s.active.entries[idx]) }, true)
   const showExercise = (entryIndex) => {
     update(s => { s.active.cur = entryIndex })
-    const occurrence = lpOccurrenceFromEntry(A, entryIndex)
+    const occurrence = lpOccurrenceFromEntry(useStore.getState().S.active, entryIndex)
     if (occurrence) notifyLpExerciseSelected(occurrence)
   }
   // Clearing an optional field drops the key rather than storing null, so a set only carries

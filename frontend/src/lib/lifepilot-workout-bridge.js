@@ -64,9 +64,11 @@ export function notifyLpWorkoutDiscarded(sessionId) {
 
 export function notifyLpSetChanged(change) {
   if (!isLpWorkoutMode()) return
+  const payload = buildLpOutgoingOccurrence(change)
+  if (!payload?.exerciseId) return
   postLifePilotMessage({
     type: 'lifepilot-set-changed',
-    ...change,
+    ...payload,
   })
 }
 
@@ -74,9 +76,11 @@ let applyingRemoteSnapshot = false
 
 export function notifyLpSelectionChanged(change) {
   if (!isLpWorkoutMode() || applyingRemoteSnapshot) return
+  const payload = buildLpOutgoingOccurrence(change)
+  if (!payload?.exerciseId) return
   postLifePilotMessage({
     type: 'lifepilot-selection-changed',
-    ...change,
+    ...payload,
   })
 }
 
@@ -180,7 +184,7 @@ export function buildLpOutgoingOccurrence(selection) {
   const payload = { ...selection }
   if (payload.exerciseId != null) payload.exerciseId = String(payload.exerciseId)
   if (payload.routineSlotId != null) payload.routineSlotId = String(payload.routineSlotId)
-  if (Number.isInteger(payload.entryIndex)) {
+  if (Number.isInteger(payload.entryIndex) && payload.routineSlotId && !Number.isInteger(payload.routineSlotIndex)) {
     payload.routineSlotIndex = payload.entryIndex
   }
   return payload
