@@ -5,6 +5,7 @@ import {
   emitBeginWorkoutBridge,
   emitFinishWorkoutBridge,
   isApplyingRemoteSnapshot,
+  lpOccurrenceFromEntry,
   notifyLpExecutionReady,
   notifyLpSetChanged,
   notifyLpSelectionChanged,
@@ -406,6 +407,81 @@ describe("LifePilot workout lifecycle bridge", () => {
     );
     expect(curl.sets[0]).toMatchObject({ w: 12, r: 10, done: true });
     expect(curl.sets[1]).toMatchObject({ w: 14, r: 11, done: false });
+  });
+
+  it("paints and emits duplicate exercise occurrences independently by routine slot", () => {
+    stubLpContext({ mode: "workout", routineId: "r1", externalSessionId: "session-dup" });
+    resetLpExecutionPaintState();
+    const posted = [];
+    const win = {
+      webkit: {
+        messageHandlers: {
+          lifepilot: { postMessage: (payload) => posted.push(payload) },
+        },
+      },
+    };
+    win.parent = win;
+    vi.stubGlobal("window", win);
+
+    const first = { id: "bench", sets: [{ w: 30, r: 8, done: false }] };
+    const second = { id: "bench", sets: [{ w: 40, r: 5, done: false }] };
+    const state = { active: { entries: [first, second], cur: 0 } };
+    applyCanonicalExecutionSnapshot(
+      {
+        sessionId: "engine-dup",
+        plan: [
+          { exerciseId: "bench", routineSlotId: "slot-a" },
+          { exerciseId: "bench", routineSlotId: "slot-b" },
+        ],
+        performed: [
+          {
+            exerciseId: "bench",
+            routineSlotId: "slot-b",
+            sets: [{ setNumber: 1, weightKg: 42, reps: 6, completed: true }],
+          },
+        ],
+        cursor: {
+          phase: "setReady",
+          exerciseIndex: 1,
+          setIndex: 0,
+          selectedLoadKg: 42,
+          selectedReps: 6,
+        },
+      },
+      {
+        update: (mut) => mut(state),
+        startRest: () => {},
+        stopRest: () => {},
+      },
+    );
+    expect(first.sets[0].done).toBe(false);
+    expect(second.sets[0]).toMatchObject({ w: 42, r: 6, done: true });
+    expect(state.active.cur).toBe(1);
+
+    const occurrence = lpOccurrenceFromEntry(state.active, 1);
+    expect(occurrence).toMatchObject({
+      exerciseId: "bench",
+      entryIndex: 1,
+      routineSlotId: "slot-b",
+      routineSlotIndex: 1,
+    });
+    posted.length = 0;
+    notifyLpSetChanged({
+      ...occurrence,
+      setNumber: 1,
+      loadKg: 44,
+      reps: 6,
+      completed: false,
+    });
+    expect(posted).toEqual([
+      expect.objectContaining({
+        type: "lifepilot-set-changed",
+        exerciseId: "bench",
+        entryIndex: 1,
+        routineSlotId: "slot-b",
+        routineSlotIndex: 1,
+      }),
+    ]);
   });
 });
 

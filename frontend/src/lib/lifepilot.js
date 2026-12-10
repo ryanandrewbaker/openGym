@@ -19,6 +19,8 @@ import {
   notifyLpExecutionReady,
   notifyLpExerciseSelected,
   notifyLpWebOverlay,
+  lpOccurrenceFromEntry,
+  buildLpOutgoingOccurrence,
 } from './lifepilot-workout-bridge.js'
 
 export {
@@ -42,6 +44,8 @@ export {
   notifyLpExecutionReady,
   notifyLpExerciseSelected,
   notifyLpWebOverlay,
+  lpOccurrenceFromEntry,
+  buildLpOutgoingOccurrence,
 }
 
 const LP_CTX_KEY = 'lp_context'

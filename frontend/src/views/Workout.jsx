@@ -16,7 +16,7 @@ import { Button, Check, NumberField } from '../components/ui.jsx'
 import { nextPrescription, applyPrescription } from '../lib/progression.js'
 import { equipmentForExercise, loadsInUnit, stepAvailableLoad } from '../lib/equipment.js'
 import { glyphOf } from '../lib/glyphs.js'
-import { isLpWorkoutMode, notifyLpWorkoutLeft, notifyLpSetChanged, notifyLpSelectionChanged, notifyLpExerciseSelected, applyCanonicalExecutionSnapshot, isApplyingRemoteSnapshot, workSetNumber, requestLifePilotExit, notifyLpExecutionReady } from '../lib/lifepilot.js'
+import { isLpWorkoutMode, notifyLpWorkoutLeft, notifyLpSetChanged, notifyLpSelectionChanged, notifyLpExerciseSelected, applyCanonicalExecutionSnapshot, isApplyingRemoteSnapshot, workSetNumber, requestLifePilotExit, notifyLpExecutionReady, lpOccurrenceFromEntry } from '../lib/lifepilot.js'
 import { onLpLocalSetCompletion } from '../lib/lifepilot-provisional-rest.js'
 import { isStaleActiveWorkout, logWorkoutSession } from '../lib/active-workout-session.js'
 import { discardActiveWorkout, finishWorkoutAt } from '../sheets.jsx'
@@ -197,8 +197,8 @@ function ActiveWorkout() {
   const mutEntry = (idx, fn) => update(s => { fn(s.active.entries[idx]) }, true)
   const showExercise = (entryIndex) => {
     update(s => { s.active.cur = entryIndex })
-    const exerciseId = A.entries[entryIndex]?.id
-    if (exerciseId != null) notifyLpExerciseSelected(exerciseId)
+    const occurrence = lpOccurrenceFromEntry(A, entryIndex)
+    if (occurrence) notifyLpExerciseSelected(occurrence)
   }
   // Clearing an optional field drops the key rather than storing null, so a set only carries
   // what was actually logged — in the session, in history and in a backup.
@@ -213,7 +213,7 @@ function ActiveWorkout() {
       const set = e.sets[i]
       if (set && !set.warmup) {
         notifyLpSelectionChanged({
-          exerciseId: String(e.id),
+          ...(lpOccurrenceFromEntry(useStore.getState().S.active, idx) ?? { exerciseId: String(e.id), entryIndex: idx }),
           setNumber: workSetNumber(e, i),
           loadKg: set.w ?? null,
           reps: set.r ?? null,
@@ -282,7 +282,7 @@ function ActiveWorkout() {
       if (entry && set && !set.warmup) {
         const completed = !!set.done
         notifyLpSetChanged({
-          exerciseId: String(entry.id),
+          ...(lpOccurrenceFromEntry(active, idx) ?? { exerciseId: String(entry.id), entryIndex: idx }),
           setNumber: workSetNumber(entry, i),
           loadKg: set.w ?? null,
           reps: set.r ?? null,
