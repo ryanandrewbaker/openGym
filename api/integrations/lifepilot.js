@@ -542,6 +542,15 @@ export function registerLifePilotRoutes(routes, deps) {
       prescription = sanitizeSessionPrescription(body.prescription);
     }
 
+    if (prescription?.prescriptionContractVersion === 3) {
+      const hasWarmups = (prescription.exercises || []).some((row) =>
+        (row.plannedSlots || []).some((slot) => slot.type === "warmup"),
+      );
+      if (hasWarmups && body.performedSlotManifest == null) {
+        return json(res, 400, { error: "incompatible_performed_contract" });
+      }
+    }
+
     if (body.performedSlotManifest != null) {
       if (Number(body.performedContractVersion) !== PERFORMED_CONTRACT_VERSION) {
         return json(res, 400, { error: "incompatible_performed_contract" });

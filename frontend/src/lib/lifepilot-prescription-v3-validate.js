@@ -52,6 +52,8 @@ export function validateFullV3SessionPrescription(value, routine) {
     throw new Error(INVALID_V3_PRESCRIPTION);
   }
 
+  const routineSlotIds = new Set();
+
   const exercises = value.exercises.map((exercise, index) => {
     const expectedId = String(routine.ex[index]?.id ?? "");
     if (
@@ -76,6 +78,10 @@ export function validateFullV3SessionPrescription(value, routine) {
     if (workingCount !== exercise.sets) {
       throw new Error(INVALID_V3_PRESCRIPTION);
     }
+    if (routineSlotIds.has(exercise.routineSlotId)) {
+      throw new Error(INVALID_V3_PRESCRIPTION);
+    }
+    routineSlotIds.add(exercise.routineSlotId);
 
     const plannedSlots = exercise.plannedSlots.map((slot) => {
       if (
@@ -96,6 +102,30 @@ export function validateFullV3SessionPrescription(value, routine) {
 
     const orders = new Set(plannedSlots.map((slot) => slot.executionOrder));
     if (orders.size !== plannedSlots.length) {
+      throw new Error(INVALID_V3_PRESCRIPTION);
+    }
+
+    const assertConsecutiveOrdinals = (type) => {
+      const ordinals = plannedSlots
+        .filter((slot) => slot.type === type)
+        .map((slot) => slot.typeOrdinal)
+        .sort((a, b) => a - b);
+      for (let idx = 0; idx < ordinals.length; idx += 1) {
+        if (ordinals[idx] !== idx + 1) {
+          throw new Error(INVALID_V3_PRESCRIPTION);
+        }
+      }
+    };
+    assertConsecutiveOrdinals("warmup");
+    assertConsecutiveOrdinals("working");
+
+    const warmupOrdinals = new Set(
+      plannedSlots.filter((slot) => slot.type === "warmup").map((slot) => slot.typeOrdinal),
+    );
+    const workingOrdinals = new Set(
+      plannedSlots.filter((slot) => slot.type === "working").map((slot) => slot.typeOrdinal),
+    );
+    if (warmupOrdinals.size + workingOrdinals.size !== plannedSlots.length) {
       throw new Error(INVALID_V3_PRESCRIPTION);
     }
 
