@@ -21,6 +21,8 @@ import {
   notifyLpWebOverlay,
   lpOccurrenceFromEntry,
   buildLpOutgoingOccurrence,
+  captureLpCompletionCausalRevisionAtFinish,
+  completionCausalRevisionForNotify,
   resolveLpCompletionCausalRevision,
 } from './lifepilot-workout-bridge.js'
 
@@ -47,6 +49,8 @@ export {
   notifyLpWebOverlay,
   lpOccurrenceFromEntry,
   buildLpOutgoingOccurrence,
+  captureLpCompletionCausalRevisionAtFinish,
+  completionCausalRevisionForNotify,
   resolveLpCompletionCausalRevision,
 }
 
@@ -225,12 +229,7 @@ export async function notifyLpCompletion(workout) {
   }
 
   try {
-    const completionCausalRevision = resolveLpCompletionCausalRevision({
-      active: useStore.getState().active,
-      sessionId: workout.id,
-      contextCompletionCausalRevision: context.completionCausalRevision,
-      workoutCompletionCausalRevision: workout.lpCompletionCausalRevision,
-    })
+    const completionCausalRevision = completionCausalRevisionForNotify(workout)
     await api('/integrations/lifepilot/complete', {
       method: 'POST',
       body: JSON.stringify({

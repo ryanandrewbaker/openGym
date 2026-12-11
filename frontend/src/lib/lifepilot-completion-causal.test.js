@@ -31,6 +31,9 @@ vi.mock("./exercises.js", () => ({
 import { api } from "./api.js";
 import {
   applyCanonicalExecutionSnapshot,
+  captureLpCompletionCausalRevisionAtFinish,
+  completionCausalRevisionForNotify,
+  parseLpCompletionCausalRevision,
   resetLpExecutionPaintState,
   resolveLpCompletionCausalRevision,
 } from "./lifepilot-workout-bridge.js";
@@ -53,17 +56,64 @@ describe("completionCausalRevision producer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("without painted revision or active session resolves null (safe degraded path)", () => {
-    expect(
-      resolveLpCompletionCausalRevision({
-        active: null,
-        sessionId: "session-1",
-        contextCompletionCausalRevision: undefined,
-      }),
-    ).toBeNull();
+  it("parseLpCompletionCausalRevision rejects non-integer and coercible junk", () => {
+    expect(parseLpCompletionCausalRevision(null)).toBeNull();
+    expect(parseLpCompletionCausalRevision(undefined)).toBeNull();
+    expect(parseLpCompletionCausalRevision(true)).toBeNull();
+    expect(parseLpCompletionCausalRevision("")).toBeNull();
+    expect(parseLpCompletionCausalRevision("7")).toBeNull();
+    expect(parseLpCompletionCausalRevision(7.5)).toBeNull();
+    expect(parseLpCompletionCausalRevision(-1)).toBeNull();
+    expect(parseLpCompletionCausalRevision(0)).toBe(0);
+    expect(parseLpCompletionCausalRevision(7)).toBe(7);
   });
 
-  it("resolves last painted revision after active is cleared (finish order)", () => {
+  it("capture at finish requires matching active session id", () => {
+    expect(
+      captureLpCompletionCausalRevisionAtFinish({
+        active: { id: "ext-a", lpCompletionCausalRevision: 9 },
+        sessionId: "ext-b",
+      }),
+    ).toBeNull();
+    expect(
+      captureLpCompletionCausalRevisionAtFinish({
+        active: { id: "ext-a", lpCompletionCausalRevision: 9 },
+        sessionId: "ext-a",
+      }),
+    ).toBe(9);
+  });
+
+  it("capture does not borrow painted revision from another session key domain", () => {
+    const state = {
+      active: {
+        id: "ext-1",
+        entries: [{ id: "0001", sets: [{ w: 10, r: 10, done: true }] }],
+        cur: 0,
+      },
+    };
+    applyCanonicalExecutionSnapshot(
+      {
+        sessionId: "engine-1",
+        externalSessionId: "ext-1",
+        plan: [{ exerciseId: "0001", routineSlotId: "slot-a" }],
+        performed: [],
+        cursor: { phase: "rest", exerciseIndex: 0, setIndex: 0, revision: 7 },
+      },
+      {
+        update: (mut) => mut(state),
+        startRest: () => {},
+        stopRest: () => {},
+      },
+    );
+    expect(state.active.lpCompletionCausalRevision).toBe(7);
+    const mismatched = captureLpCompletionCausalRevisionAtFinish({
+      active: state.active,
+      sessionId: "engine-1",
+    });
+    expect(mismatched).toBeNull();
+  });
+
+  it("finishes with painted revision on matching active, preserved through notify", () => {
     stubLpContext({ mode: "workout", profileId: "p1", externalSessionId: "ext-1" });
     const state = {
       active: {
@@ -92,24 +142,45 @@ describe("completionCausalRevision producer", () => {
         stopRest: () => {},
       },
     );
-    expect(state.active.lpCompletionCausalRevision).toBe(7);
 
-    const capturedOnWorkout = resolveLpCompletionCausalRevision({
+    const capturedOnWorkout = captureLpCompletionCausalRevisionAtFinish({
       active: state.active,
       sessionId: state.active.id,
-      contextCompletionCausalRevision: getLpContext()?.completionCausalRevision,
     });
     expect(capturedOnWorkout).toBe(7);
 
     state.active = null;
     expect(
+      completionCausalRevisionForNotify({ lpCompletionCausalRevision: capturedOnWorkout }),
+    ).toBe(7);
+    expect(
       resolveLpCompletionCausalRevision({
-        active: state.active,
+        active: null,
         sessionId: "ext-1",
-        contextCompletionCausalRevision: getLpContext()?.completionCausalRevision,
+        contextCompletionCausalRevision: 99,
         workoutCompletionCausalRevision: capturedOnWorkout,
       }),
     ).toBe(7);
+  });
+
+  it("notify preserves captured null on retry despite stale context", async () => {
+    stubLpContext({
+      mode: "workout",
+      profileId: "p1",
+      externalSessionId: "ext-null",
+      completionCausalRevision: 42,
+    });
+    await notifyLpCompletion({
+      id: "ext-null",
+      name: "Test",
+      routineId: "r1",
+      start: Date.now() - 60_000,
+      end: Date.now(),
+      entries: [],
+      lpCompletionCausalRevision: null,
+    });
+    const body = JSON.parse(vi.mocked(api).mock.calls[0][1].body);
+    expect(body.context.completionCausalRevision).toBeNull();
   });
 
   it("notifyLpCompletion sends producer-derived revision without context injection", async () => {
@@ -150,10 +221,9 @@ describe("completionCausalRevision producer", () => {
         stopRest: () => {},
       },
     );
-    const causal = resolveLpCompletionCausalRevision({
+    const causal = captureLpCompletionCausalRevisionAtFinish({
       active: state.active,
       sessionId: state.active.id,
-      contextCompletionCausalRevision: getLpContext()?.completionCausalRevision,
     });
 
     await notifyLpCompletion({
@@ -170,5 +240,30 @@ describe("completionCausalRevision producer", () => {
     const body = JSON.parse(vi.mocked(api).mock.calls[0][1].body);
     expect(body.context.completionCausalRevision).toBe(5);
     expect(getLpContext()?.completionCausalRevision).toBeUndefined();
+  });
+
+  it("retry keeps earlier captured revision when context would promote a different value", async () => {
+    stubLpContext({
+      mode: "workout",
+      profileId: "p1",
+      externalSessionId: "ext-retry",
+      completionCausalRevision: 1,
+    });
+    const workout = {
+      id: "ext-retry",
+      name: "Test",
+      routineId: "r1",
+      start: Date.now() - 60_000,
+      end: Date.now(),
+      entries: [],
+      lpCompletionCausalRevision: 7,
+    };
+    await notifyLpCompletion(workout);
+    await notifyLpCompletion(workout);
+    expect(api).toHaveBeenCalledTimes(2);
+    for (const call of vi.mocked(api).mock.calls) {
+      const body = JSON.parse(call[1].body);
+      expect(body.context.completionCausalRevision).toBe(7);
+    }
   });
 });

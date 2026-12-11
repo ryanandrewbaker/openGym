@@ -261,38 +261,39 @@ export function peekLpCompletionCausalRevision(sessionId) {
   return Number.isInteger(lastPaintedRevision) && lastPaintedRevision >= 0 ? lastPaintedRevision : null
 }
 
+/** Accept only genuine nonnegative integer revisions (no boolean/string coercion). */
+export function parseLpCompletionCausalRevision(value) {
+  if (value == null) return null
+  if (typeof value !== 'number') return null
+  if (!Number.isInteger(value) || value < 0) return null
+  return value
+}
+
+/** Finish-time capture from the active workout about to be cleared. */
+export function captureLpCompletionCausalRevisionAtFinish({ active, sessionId }) {
+  if (!active || sessionId == null) return null
+  if (String(active.id) !== String(sessionId)) return null
+  return parseLpCompletionCausalRevision(active.lpCompletionCausalRevision)
+}
+
+/** Notify/retry: use immutable captured value on the finished workout only (null preserved). */
+export function completionCausalRevisionForNotify(workout) {
+  if (!workout || !Object.prototype.hasOwnProperty.call(workout, 'lpCompletionCausalRevision')) {
+    return null
+  }
+  return parseLpCompletionCausalRevision(workout.lpCompletionCausalRevision)
+}
+
 export function resolveLpCompletionCausalRevision({
   active,
   sessionId,
-  contextCompletionCausalRevision,
+  contextCompletionCausalRevision: _contextCompletionCausalRevision,
   workoutCompletionCausalRevision,
 }) {
-  if (
-    workoutCompletionCausalRevision != null
-    && Number.isFinite(Number(workoutCompletionCausalRevision))
-    && Number.isInteger(Number(workoutCompletionCausalRevision))
-    && Number(workoutCompletionCausalRevision) >= 0
-  ) {
-    return Number(workoutCompletionCausalRevision)
+  if (workoutCompletionCausalRevision !== undefined) {
+    return completionCausalRevisionForNotify({ lpCompletionCausalRevision: workoutCompletionCausalRevision })
   }
-  if (
-    active
-    && Number.isInteger(active.lpCompletionCausalRevision)
-    && active.lpCompletionCausalRevision >= 0
-  ) {
-    return active.lpCompletionCausalRevision
-  }
-  const painted = peekLpCompletionCausalRevision(sessionId ?? active?.id)
-  if (painted != null) return painted
-  if (
-    contextCompletionCausalRevision != null
-    && Number.isFinite(Number(contextCompletionCausalRevision))
-    && Number.isInteger(Number(contextCompletionCausalRevision))
-    && Number(contextCompletionCausalRevision) >= 0
-  ) {
-    return Number(contextCompletionCausalRevision)
-  }
-  return null
+  return captureLpCompletionCausalRevisionAtFinish({ active, sessionId })
 }
 
 export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, stopRest }) {

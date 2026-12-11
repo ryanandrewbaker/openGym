@@ -23,7 +23,7 @@ import { nextPrescription, applyPrescription, policyFor, defaultIncrement, POLIC
 import { buildWorkoutEntries } from './lib/lifepilot-prescription.js'
 import { equipmentForExercise } from './lib/equipment.js'
 import { MOBILE, shareExport } from './lib/mobile.js'
-import { isLpMode, isLpWorkoutMode, notifyLpCompletion, notifyLpExerciseSelected, emitBeginWorkoutBridge, emitFinishWorkoutBridge, notifyLpWorkoutDiscarded, requestLifePilotExit, getLpContext, bindLpCanonicalExecutionSession, lpOccurrenceFromEntry, resolveLpCompletionCausalRevision } from './lib/lifepilot.js'
+import { isLpMode, isLpWorkoutMode, notifyLpCompletion, notifyLpExerciseSelected, emitBeginWorkoutBridge, emitFinishWorkoutBridge, notifyLpWorkoutDiscarded, requestLifePilotExit, getLpContext, bindLpCanonicalExecutionSession, lpOccurrenceFromEntry, captureLpCompletionCausalRevisionAtFinish } from './lib/lifepilot.js'
 import { durationSecondsFor, logWorkoutSession } from './lib/active-workout-session.js'
 
 const S = () => useStore.getState().S
@@ -1054,10 +1054,9 @@ function doFinishWorkout(opts = {}) {
       e1prs.push({ id: e.id, ...rec })
     }
   })
-  const completionCausalRevision = resolveLpCompletionCausalRevision({
+  const completionCausalRevision = captureLpCompletionCausalRevisionAtFinish({
     active: A,
     sessionId: A.id,
-    contextCompletionCausalRevision: getLpContext()?.completionCausalRevision,
   })
   const w = {
     id: A.id, d: A.d, start: A.start, end, routineId: A.routineId, name: A.name, bw: A.bw,
