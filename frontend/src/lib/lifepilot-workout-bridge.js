@@ -255,6 +255,47 @@ export function isApplyingRemoteSnapshot() {
   return applyingRemoteSnapshot
 }
 
+export function peekLpCompletionCausalRevision(sessionId) {
+  const id = sessionId != null ? String(sessionId) : null
+  if (id && lastPaintedSessionId && id !== lastPaintedSessionId) return null
+  return Number.isInteger(lastPaintedRevision) && lastPaintedRevision >= 0 ? lastPaintedRevision : null
+}
+
+/** Accept only genuine nonnegative integer revisions (no boolean/string coercion). */
+export function parseLpCompletionCausalRevision(value) {
+  if (value == null) return null
+  if (typeof value !== 'number') return null
+  if (!Number.isInteger(value) || value < 0) return null
+  return value
+}
+
+/** Finish-time capture from the active workout about to be cleared. */
+export function captureLpCompletionCausalRevisionAtFinish({ active, sessionId }) {
+  if (!active || sessionId == null) return null
+  if (String(active.id) !== String(sessionId)) return null
+  return parseLpCompletionCausalRevision(active.lpCompletionCausalRevision)
+}
+
+/** Notify/retry: use immutable captured value on the finished workout only (null preserved). */
+export function completionCausalRevisionForNotify(workout) {
+  if (!workout || !Object.prototype.hasOwnProperty.call(workout, 'lpCompletionCausalRevision')) {
+    return null
+  }
+  return parseLpCompletionCausalRevision(workout.lpCompletionCausalRevision)
+}
+
+export function resolveLpCompletionCausalRevision({
+  active,
+  sessionId,
+  contextCompletionCausalRevision: _contextCompletionCausalRevision,
+  workoutCompletionCausalRevision,
+}) {
+  if (workoutCompletionCausalRevision !== undefined) {
+    return completionCausalRevisionForNotify({ lpCompletionCausalRevision: workoutCompletionCausalRevision })
+  }
+  return captureLpCompletionCausalRevisionAtFinish({ active, sessionId })
+}
+
 export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, stopRest }) {
   if (!snapshot || typeof update !== 'function') return
   if (!snapshotMatchesAttached(snapshot)) return
