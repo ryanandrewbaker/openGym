@@ -391,6 +391,42 @@ describe("MASIS-157 full v2 frozen prescription", () => {
     expect(entries[1].sets.map((s) => s.w)).toEqual([30, 30]);
   });
 
+  it("accepts v3 prescriptions when routine.ex is a list of exercise id strings", () => {
+    const stringRoutine = {
+      id: "string-ex",
+      ex: [LATERAL, PULLDOWN, CURL],
+    };
+    const prescription = {
+      prescriptionContractVersion: 3,
+      prescriptionCoverage: "full",
+      exercises: [LATERAL, PULLDOWN, CURL].map((exerciseId, index) => ({
+        routineSlotId: `slot-${index}`,
+        exerciseId,
+        sets: 1,
+        repsMin: 8,
+        repsMax: 8,
+        loadKg: 10,
+        plannedSlots: [
+          {
+            prescriptionPlannedSlotId: `work-${index}`,
+            type: "working",
+            typeOrdinal: 1,
+            executionOrder: 1,
+            loadKg: 10,
+            reps: 8,
+          },
+        ],
+      })),
+    };
+    const entries = buildWorkoutEntries(openGymState(), stringRoutine, prescription, {
+      nextPrescription,
+      applyPrescription,
+      buildSets,
+    });
+    expect(entries).toHaveLength(3);
+    expect(entries[0].id).toBe(LATERAL);
+  });
+
   it("MASIS-308 builds warm-up rows ahead of working rows for v3 prescriptions", () => {
     const prescription = {
       prescriptionContractVersion: 3,
