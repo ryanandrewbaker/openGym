@@ -255,6 +255,46 @@ export function isApplyingRemoteSnapshot() {
   return applyingRemoteSnapshot
 }
 
+export function peekLpCompletionCausalRevision(sessionId) {
+  const id = sessionId != null ? String(sessionId) : null
+  if (id && lastPaintedSessionId && id !== lastPaintedSessionId) return null
+  return Number.isInteger(lastPaintedRevision) && lastPaintedRevision >= 0 ? lastPaintedRevision : null
+}
+
+export function resolveLpCompletionCausalRevision({
+  active,
+  sessionId,
+  contextCompletionCausalRevision,
+  workoutCompletionCausalRevision,
+}) {
+  if (
+    workoutCompletionCausalRevision != null
+    && Number.isFinite(Number(workoutCompletionCausalRevision))
+    && Number.isInteger(Number(workoutCompletionCausalRevision))
+    && Number(workoutCompletionCausalRevision) >= 0
+  ) {
+    return Number(workoutCompletionCausalRevision)
+  }
+  if (
+    active
+    && Number.isInteger(active.lpCompletionCausalRevision)
+    && active.lpCompletionCausalRevision >= 0
+  ) {
+    return active.lpCompletionCausalRevision
+  }
+  const painted = peekLpCompletionCausalRevision(sessionId ?? active?.id)
+  if (painted != null) return painted
+  if (
+    contextCompletionCausalRevision != null
+    && Number.isFinite(Number(contextCompletionCausalRevision))
+    && Number.isInteger(Number(contextCompletionCausalRevision))
+    && Number(contextCompletionCausalRevision) >= 0
+  ) {
+    return Number(contextCompletionCausalRevision)
+  }
+  return null
+}
+
 export function applyCanonicalExecutionSnapshot(snapshot, { update, startRest, stopRest }) {
   if (!snapshot || typeof update !== 'function') return
   if (!snapshotMatchesAttached(snapshot)) return
