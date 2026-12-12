@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LP_EMBED_CREDENTIALS } from "./lifepilot-parent-message.js";
+import { resetEmbedAuthLifecycleForTests } from "./lifepilot-embed-auth-lifecycle.js";
 
 const memory = new Map();
 const apiMock = vi.fn();
@@ -82,8 +83,15 @@ function installBrowser(search = "") {
 }
 
 function abortableExchangePromise(opts, settle) {
+  if (opts?.signal?.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
   return new Promise((resolve, reject) => {
-    opts?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+    opts?.signal?.addEventListener(
+      "abort",
+      () => reject(new DOMException("Aborted", "AbortError")),
+      { once: true },
+    );
     settle(resolve);
   });
 }
@@ -104,10 +112,12 @@ async function drainUntil(predicate, label = "condition") {
 
 describe("LifePilot embed authentication hardening", () => {
   beforeEach(() => {
+    resetEmbedAuthLifecycleForTests();
     apiMock.mockReset();
   });
 
   afterEach(() => {
+    resetEmbedAuthLifecycleForTests();
     vi.unstubAllGlobals();
     memory.clear();
   });
@@ -242,8 +252,7 @@ describe("LifePilot embed authentication hardening", () => {
     apiMock.mockImplementation((path, opts) => {
       if (path !== "/integrations/lifepilot/exchange-token") return Promise.resolve({});
       const token = JSON.parse(opts.body).token;
-      return new Promise((resolve, reject) => {
-        opts?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      return new Promise((resolve) => {
         gates[token] = () =>
           resolve({
             user: { id: `user-${token}`, name: token },
@@ -258,6 +267,7 @@ describe("LifePilot embed authentication hardening", () => {
     const fasterPromise = lifepilot.exchangeLifePilotBridgeToken("winner");
     gates.late();
     const slowerResult = await slower;
+    await drainUntil(() => typeof gates.winner === "function", "winner exchange gate");
     gates.winner();
     await fasterPromise;
 

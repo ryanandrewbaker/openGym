@@ -14,6 +14,7 @@
  *   exchangeMutex: Promise<void>,
  *   exchangeAbort: AbortController | null,
  *   parentSession: { epoch: number, terminate: (ok: boolean) => void } | null,
+ *   failureLogoutAbort: AbortController | null,
  * }} */
 const state = {
   epoch: 0,
@@ -22,9 +23,17 @@ const state = {
   exchangeMutex: Promise.resolve(),
   exchangeAbort: null,
   parentSession: null,
+  failureLogoutAbort: null,
 }
 
+/** @type {(() => void) | null} */
+let releaseExchangeMutex = null
+
 export function resetEmbedAuthLifecycleForTests() {
+  if (releaseExchangeMutex) {
+    releaseExchangeMutex()
+    releaseExchangeMutex = null
+  }
   state.epoch = 0
   state.committedEpoch = 0
   state.attemptsInFlight = 0
@@ -33,6 +42,10 @@ export function resetEmbedAuthLifecycleForTests() {
   state.exchangeAbort = null
   state.parentSession?.terminate(false)
   state.parentSession = null
+  state.failureLogoutAbort?.abort()
+  state.failureLogoutAbort = null
+  state.exchangeAbort?.abort()
+  releaseExchangeMutex = null
 }
 
 export function getEmbedAuthLifecycleSnapshotForTests() {
@@ -50,6 +63,8 @@ export function supersedeEmbedAuthAttempts() {
   state.epoch += 1
   state.parentSession?.terminate(false)
   state.parentSession = null
+  state.failureLogoutAbort?.abort()
+  state.failureLogoutAbort = null
   return state.epoch
 }
 
@@ -58,7 +73,15 @@ export function isCurrentEmbedAuthEpoch(epoch) {
 }
 
 export function markEmbedAuthCommitted(epoch) {
-  if (epoch === state.epoch) state.committedEpoch = epoch
+  if (epoch === state.epoch) {
+    state.committedEpoch = epoch
+    state.failureLogoutAbort?.abort()
+    state.failureLogoutAbort = null
+  }
+}
+
+export function committedEpochExceeds(attemptEpoch) {
+  return state.committedEpoch > attemptEpoch
 }
 
 export function shouldRevertSupersededExchangeCookie(exchangeEpoch) {
@@ -79,6 +102,7 @@ export function shouldApplyEmbedAuthFailureCleanup(epoch, authSatisfied) {
 
 export function beginEmbedAuthEnsureAttempt() {
   const epoch = supersedeEmbedAuthAttempts()
+  abortInFlightTokenExchange()
   state.attemptsInFlight += 1
   return epoch
 }
@@ -102,14 +126,17 @@ export function clearParentAuthSession(epoch) {
 
 export async function withSerializedTokenExchange(run) {
   await state.exchangeMutex
-  let release = () => {}
   state.exchangeMutex = new Promise((resolve) => {
-    release = resolve
+    releaseExchangeMutex = resolve
   })
   try {
     return await run()
   } finally {
-    release()
+    if (releaseExchangeMutex) {
+      const release = releaseExchangeMutex
+      releaseExchangeMutex = null
+      release()
+    }
   }
 }
 
@@ -125,9 +152,15 @@ export function clearTokenExchangeRequest(abort) {
   if (state.exchangeAbort === abort) state.exchangeAbort = null
 }
 
+export function abortInFlightTokenExchange() {
+  state.exchangeAbort?.abort()
+}
+
 /** @returns {number} epoch owning a direct (non-nested) token exchange */
 export function beginDirectTokenExchangeAttempt() {
-  return supersedeEmbedAuthAttempts()
+  const epoch = supersedeEmbedAuthAttempts()
+  abortInFlightTokenExchange()
+  return epoch
 }
 
 export function cancelParentEmbedExchangeLifecycle() {
@@ -138,4 +171,15 @@ export function cancelBrowserTokenExchangeLifecycle() {
   state.exchangeAbort?.abort()
   state.exchangeAbort = null
   supersedeEmbedAuthAttempts()
+}
+
+export function beginFailureLogout() {
+  state.failureLogoutAbort?.abort()
+  const abort = new AbortController()
+  state.failureLogoutAbort = abort
+  return abort
+}
+
+export function clearFailureLogout(abort) {
+  if (state.failureLogoutAbort === abort) state.failureLogoutAbort = null
 }

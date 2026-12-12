@@ -69,14 +69,18 @@ export { isAllowedLifePilotParentOrigin, allowedLifePilotParentOrigins } from '.
 export { LP_EMBED_READY, LP_EMBED_CREDENTIALS, LP_EMBED_AUTHENTICATED } from './lifepilot-parent-message.js'
 
 import {
+  abortInFlightTokenExchange,
   beginDirectTokenExchangeAttempt,
   beginEmbedAuthEnsureAttempt,
   beginTokenExchangeRequest,
+  beginFailureLogout,
   canResetEmbedSessionBeforeAttempt,
   cancelBrowserTokenExchangeLifecycle,
   cancelParentEmbedExchangeLifecycle,
+  clearFailureLogout,
   clearParentAuthSession,
   clearTokenExchangeRequest,
+  committedEpochExceeds,
   endEmbedAuthEnsureAttempt,
   isCurrentEmbedAuthEpoch,
   markEmbedAuthCommitted,
@@ -189,35 +193,34 @@ function applyBrowserTokenExchangeResult(user, context) {
 async function completeBrowserTokenExchange(token, ownerEpoch = null) {
   const exchangeEpoch = ownerEpoch ?? beginDirectTokenExchangeAttempt()
 
-  let abortController = null
-  await withSerializedTokenExchange(async () => {
-    abortController = beginTokenExchangeRequest(exchangeEpoch)
-  })
-  if (!abortController) return false
+  return withSerializedTokenExchange(async () => {
+    const abortController = beginTokenExchangeRequest(exchangeEpoch)
+    if (!abortController) return false
 
-  try {
-    if (!isCurrentEmbedAuthEpoch(exchangeEpoch)) return false
-    const { user, context } = await api('/integrations/lifepilot/exchange-token', {
-      method: 'POST',
-      body: JSON.stringify({ token }),
-      signal: abortController.signal,
-    })
-    if (!isCurrentEmbedAuthEpoch(exchangeEpoch) || abortController.signal.aborted) {
+    try {
+      if (!isCurrentEmbedAuthEpoch(exchangeEpoch)) return false
+      const { user, context } = await api('/integrations/lifepilot/exchange-token', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+        signal: abortController.signal,
+      })
+      if (!isCurrentEmbedAuthEpoch(exchangeEpoch) || abortController.signal.aborted) {
+        await discardSupersededBrowserExchangeResponse(exchangeEpoch)
+        return false
+      }
+
+      markEmbedAuthCommitted(exchangeEpoch)
+      applyBrowserTokenExchangeResult(user, context)
+      return true
+    } catch (error) {
+      if (abortController.signal.aborted || error?.name === 'AbortError') return false
+      if (isCurrentEmbedAuthEpoch(exchangeEpoch)) throw error
       await discardSupersededBrowserExchangeResponse(exchangeEpoch)
       return false
+    } finally {
+      clearTokenExchangeRequest(abortController)
     }
-
-    markEmbedAuthCommitted(exchangeEpoch)
-    applyBrowserTokenExchangeResult(user, context)
-    return true
-  } catch (error) {
-    if (abortController.signal.aborted || error?.name === 'AbortError') return false
-    if (isCurrentEmbedAuthEpoch(exchangeEpoch)) throw error
-    await discardSupersededBrowserExchangeResponse(exchangeEpoch)
-    return false
-  } finally {
-    clearTokenExchangeRequest(abortController)
-  }
+  })
 }
 
 export async function exchangeLifePilotBridgeToken(token) {
@@ -246,6 +249,10 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000, owner
     function finish(ok) {
       if (settled) return
       settled = true
+      if (!ok) {
+        supersedeEmbedAuthAttempts()
+        abortInFlightTokenExchange()
+      }
       teardown()
       resolve(ok)
     }
@@ -261,6 +268,7 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000, owner
       }
       try {
         const exchanged = await completeBrowserTokenExchange(event.data.embedToken, waitEpoch)
+        if (settled) return
         if (!isCurrentEmbedAuthEpoch(waitEpoch)) {
           finish(false)
           return
@@ -269,6 +277,7 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000, owner
           finish(false)
           return
         }
+        if (settled) return
         window.parent.postMessage(
           { type: LP_EMBED_AUTHENTICATED, handshakeId },
           parentOrigin,
@@ -446,10 +455,21 @@ export async function exchangeLifePilotTokenIfPresent(ownerEpoch = null) {
 
 async function applyEmbedAuthFailureCleanup(attemptEpoch) {
   if (!shouldApplyEmbedAuthFailureCleanup(attemptEpoch, lifePilotEmbedAuthSatisfied())) return
+  if (committedEpochExceeds(attemptEpoch)) return
+
+  const logoutAbort = beginFailureLogout()
   try {
-    await api('/api/logout', { method: 'POST', body: '{}' })
+    await api('/api/logout', { method: 'POST', body: '{}', signal: logoutAbort.signal })
   } catch {
-    /* clear mismatched browser session before surfacing failure */
+    if (logoutAbort.signal.aborted) return
+  } finally {
+    clearFailureLogout(logoutAbort)
+  }
+  if (
+    !shouldApplyEmbedAuthFailureCleanup(attemptEpoch, lifePilotEmbedAuthSatisfied())
+    || committedEpochExceeds(attemptEpoch)
+  ) {
+    return
   }
   sessionStorage.removeItem(LP_CTX_KEY)
   useStore.getState().setUser(null)
