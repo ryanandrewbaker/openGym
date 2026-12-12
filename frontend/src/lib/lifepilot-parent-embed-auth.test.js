@@ -13,21 +13,33 @@ describe("isAllowedLifePilotParentOrigin", () => {
 
 describe("parent embed message validation", () => {
   const parent = { id: "parent" };
+  const parentOrigin = "https://lifepilot.mrbakes.au";
   let originalParent;
+  let originalLocation;
 
   beforeEach(() => {
     originalParent = globalThis.window?.parent;
+    originalLocation = globalThis.window?.location;
     vi.stubGlobal("window", {
       ...globalThis.window,
       parent,
+      location: { search: `?embed=lifepilot&lp_parent=${encodeURIComponent(parentOrigin)}` },
     });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    if (originalParent) {
-      vi.stubGlobal("window", { ...globalThis.window, parent: originalParent });
+    if (originalParent || originalLocation) {
+      vi.stubGlobal("window", {
+        ...globalThis.window,
+        parent: originalParent,
+        location: originalLocation,
+      });
     }
+  });
+
+  it("rejects hostname-only matches on the wrong origin port", () => {
+    expect(isAllowedLifePilotParentOrigin("https://lifepilot.mrbakes.au:4443")).toBe(false);
   });
 
   it("accepts ready/credentials only from parent with matching handshake", () => {
@@ -37,7 +49,7 @@ describe("parent embed message validation", () => {
     expect(
       isValidParentReadyMessage(
         {
-          origin: "https://lifepilot.mrbakes.au",
+          origin: parentOrigin,
           source: parent,
           data: { type: "lifepilot-embed-ready", handshakeId },
         },
@@ -48,7 +60,7 @@ describe("parent embed message validation", () => {
     expect(
       isValidParentReadyMessage(
         {
-          origin: "https://lifepilot.mrbakes.au",
+          origin: parentOrigin,
           source: frame,
           data: { type: "lifepilot-embed-ready", handshakeId },
         },
@@ -59,7 +71,7 @@ describe("parent embed message validation", () => {
     expect(
       isValidParentCredentialsMessage(
         {
-          origin: "https://lifepilot.mrbakes.au",
+          origin: parentOrigin,
           source: parent,
           data: {
             type: "lifepilot-embed-credentials",

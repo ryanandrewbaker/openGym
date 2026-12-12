@@ -59,13 +59,24 @@ const LP_EMBED_FLAG_KEY = 'lp_embed_request'
 const LP_TOKEN_STASH_KEY = 'lp_token_stash'
 import { isAllowedLifePilotParentOrigin } from './lifepilot-parent-origins.js'
 import {
+  LP_EMBED_AUTHENTICATED,
   LP_EMBED_READY,
   isValidParentCredentialsMessage,
   readEmbedHandshakeParams,
 } from './lifepilot-parent-message.js'
 
-export { isAllowedLifePilotParentOrigin } from './lifepilot-parent-origins.js'
-export { LP_EMBED_READY, LP_EMBED_CREDENTIALS } from './lifepilot-parent-message.js'
+export { isAllowedLifePilotParentOrigin, allowedLifePilotParentOrigins } from './lifepilot-parent-origins.js'
+export { LP_EMBED_READY, LP_EMBED_CREDENTIALS, LP_EMBED_AUTHENTICATED } from './lifepilot-parent-message.js'
+
+let parentEmbedExchangeGeneration = 0
+
+export function cancelParentEmbedExchange() {
+  parentEmbedExchangeGeneration += 1
+}
+
+export function lifePilotEmbedAuthSatisfied() {
+  return !!getLpContext() && !!useStore.getState().user
+}
 
 async function completeBrowserTokenExchange(token) {
   const { user, context } = await api('/integrations/lifepilot/exchange-token', {
@@ -92,6 +103,8 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
   if (!embedRequested || !handshakeId || !parentOrigin) return false
   if (!isAllowedLifePilotParentOrigin(parentOrigin)) return false
 
+  cancelParentEmbedExchange()
+  const generation = parentEmbedExchangeGeneration
   stashLifePilotEmbedParams()
 
   return new Promise((resolve) => {
@@ -99,7 +112,7 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
     const timer = setTimeout(() => finish(false), timeoutMs)
 
     function finish(ok) {
-      if (settled) return
+      if (settled || generation !== parentEmbedExchangeGeneration) return
       settled = true
       clearTimeout(timer)
       window.removeEventListener('message', onMessage)
@@ -108,9 +121,15 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
 
     async function onMessage(event) {
       if (!isValidParentCredentialsMessage(event, handshakeId)) return
+      if (generation !== parentEmbedExchangeGeneration) return
       window.removeEventListener('message', onMessage)
       try {
         await completeBrowserTokenExchange(event.data.embedToken)
+        if (generation !== parentEmbedExchangeGeneration) return
+        window.parent.postMessage(
+          { type: LP_EMBED_AUTHENTICATED, handshakeId },
+          parentOrigin,
+        )
         finish(true)
       } catch (error) {
         console.error('LifePilot parent embed token exchange failed', error)
@@ -268,7 +287,26 @@ export async function exchangeLifePilotTokenIfPresent() {
     return false
   }
 
-  return completeBrowserTokenExchange(token)
+  try {
+    return await completeBrowserTokenExchange(token)
+  } catch (error) {
+    console.error('LifePilot token exchange failed', error)
+    return false
+  }
+}
+
+export async function ensureLifePilotEmbedAuthenticated() {
+  if (lifePilotEmbedAuthSatisfied()) return true
+  const authed = await exchangeLifePilotTokenIfPresent()
+  if (authed && lifePilotEmbedAuthSatisfied()) return true
+  try {
+    await api('/api/logout', { method: 'POST', body: '{}' })
+  } catch {
+    /* clear mismatched browser session before surfacing failure */
+  }
+  sessionStorage.removeItem(LP_CTX_KEY)
+  useStore.getState().setUser(null)
+  return false
 }
 
 export async function notifyLpCompletion(workout) {

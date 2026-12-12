@@ -10,6 +10,7 @@ import { applyPrescription, nextPrescription } from "./progression.js";
 const LATERAL = "0334";
 const BENCH = "0289";
 const CURL = "0294";
+const PULLDOWN = "2330";
 
 function openGymState() {
   return {
