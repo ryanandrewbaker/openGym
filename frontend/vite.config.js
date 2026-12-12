@@ -6,6 +6,9 @@ const media = process.env.MEDIA_TARGET || 'http://127.0.0.1:8888'
 
 export default defineConfig({
   plugins: [react()],
+  test: {
+    exclude: ['**/node_modules/**', '**/e2e/**'],
+  },
   base: './',
   server: {
     proxy: {

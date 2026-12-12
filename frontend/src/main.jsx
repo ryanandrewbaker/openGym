@@ -2,10 +2,18 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import { MOBILE } from './lib/mobile.js'
-import { detectLifePilotEmbedParams, isLpEmbedRequest } from './lib/lifepilot.js'
+import {
+  clearStandaloneLifePilotArtifacts,
+  detectLifePilotEmbedParams,
+  isLpEmbedRequest,
+  requiresLifePilotEmbedAuthentication,
+} from './lib/lifepilot.js'
 import './index.css'
 
 detectLifePilotEmbedParams()
+if (!requiresLifePilotEmbedAuthentication()) {
+  clearStandaloneLifePilotArtifacts()
+}
 
 if (isLpEmbedRequest() && navigator.serviceWorker) {
   navigator.serviceWorker.getRegistrations?.().then((regs) => {

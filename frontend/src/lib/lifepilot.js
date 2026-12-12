@@ -70,6 +70,7 @@ export { LP_EMBED_READY, LP_EMBED_CREDENTIALS, LP_EMBED_AUTHENTICATED } from './
 
 let parentEmbedExchangeGeneration = 0
 let browserTokenExchangeGeneration = 0
+let lastSuccessfulBrowserTokenExchangeGeneration = 0
 
 export function cancelParentEmbedExchange() {
   parentEmbedExchangeGeneration += 1
@@ -87,6 +88,7 @@ export function beginBrowserTokenExchange() {
 export function resetLifePilotEmbedAuthControllersForTests() {
   parentEmbedExchangeGeneration = 0
   browserTokenExchangeGeneration = 0
+  lastSuccessfulBrowserTokenExchangeGeneration = 0
 }
 
 export function lifePilotEmbedAuthSatisfied() {
@@ -132,12 +134,28 @@ function clearStaleLifePilotEmbedSession() {
   useStore.getState().setUser(null)
 }
 
+export function clearStandaloneLifePilotArtifacts() {
+  sessionStorage.removeItem(LP_CTX_KEY)
+  sessionStorage.removeItem(LP_EMBED_FLAG_KEY)
+  sessionStorage.removeItem(LP_TOKEN_STASH_KEY)
+  syncHostedChrome(null)
+}
+
+function shouldRevertSupersededBrowserExchangeCookie(generation) {
+  return lastSuccessfulBrowserTokenExchangeGeneration < generation
+}
+
 async function revertSupersededBrowserExchangeCookie() {
   try {
     await api('/api/logout', { method: 'POST', body: '{}' })
   } catch {
     /* server may have set gymsid for a response we are discarding */
   }
+}
+
+async function discardSupersededBrowserExchangeResponse(generation) {
+  if (!shouldRevertSupersededBrowserExchangeCookie(generation)) return
+  await revertSupersededBrowserExchangeCookie()
 }
 
 async function completeBrowserTokenExchange(token) {
@@ -151,15 +169,16 @@ async function completeBrowserTokenExchange(token) {
     }))
   } catch (error) {
     if (generation === browserTokenExchangeGeneration) throw error
-    await revertSupersededBrowserExchangeCookie()
+    await discardSupersededBrowserExchangeResponse(generation)
     return false
   }
 
   if (generation !== browserTokenExchangeGeneration) {
-    await revertSupersededBrowserExchangeCookie()
+    await discardSupersededBrowserExchangeResponse(generation)
     return false
   }
 
+  lastSuccessfulBrowserTokenExchangeGeneration = generation
   useStore.getState().setUser(user)
   setLpContext(context)
   sessionStorage.setItem(LP_EMBED_FLAG_KEY, '1')
@@ -172,6 +191,10 @@ async function completeBrowserTokenExchange(token) {
   }
   cleanEmbedUrlParams()
   return true
+}
+
+export async function exchangeLifePilotBridgeToken(token) {
+  return completeBrowserTokenExchange(token)
 }
 
 export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
