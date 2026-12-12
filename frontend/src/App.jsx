@@ -24,7 +24,7 @@ import History from './views/History.jsx'
 import Library from './views/Library.jsx'
 import Settings from './views/Settings.jsx'
 import Admin from './views/Admin.jsx'
-import { emitBeginWorkoutBridge, ensureLifePilotEmbedAuthenticated, getLpContext, isLpEmbedRequest, isLpManageMode, isLpWorkoutMode, applyLifePilotEmbedChrome, applyNativeEmbedBridge, restoreHostedChromeFromContext } from './lib/lifepilot.js'
+import { emitBeginWorkoutBridge, ensureLifePilotEmbedAuthenticated, exchangeLifePilotTokenIfPresent, getLpContext, isLpEmbedRequest, isLpManageMode, isLpWorkoutMode, requiresLifePilotEmbedAuthentication, applyLifePilotEmbedChrome, restoreHostedChromeFromContext } from './lib/lifepilot.js'
 import { embeddedWorkoutStartAction } from './lib/lifepilot-embed-workout.js'
 import { beginWorkout } from './sheets.jsx'
 import { todayISO } from './lib/format.js'
@@ -142,17 +142,21 @@ export default function App() {
   const boot = useStore(s => s.boot)
   useEffect(() => {
     async function init() {
-      const embedRequested = isLpEmbedRequest()
-      const authed = await ensureLifePilotEmbedAuthenticated()
-      if (embedRequested && !authed) {
-        useStore.getState().setUser(null)
-        useStore.setState({ ready: true })
-        return
+      const embedAuthRequired = requiresLifePilotEmbedAuthentication()
+      if (embedAuthRequired) {
+        const authed = await ensureLifePilotEmbedAuthenticated()
+        if (!authed) {
+          useStore.getState().setUser(null)
+          useStore.setState({ ready: true })
+          return
+        }
+      } else {
+        await exchangeLifePilotTokenIfPresent()
       }
 
       await boot()
 
-      if (embedRequested && !getLpContext()) {
+      if (embedAuthRequired && !getLpContext()) {
         useStore.getState().setUser(null)
         useStore.setState({ ready: true })
         return
