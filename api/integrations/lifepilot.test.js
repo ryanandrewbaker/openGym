@@ -147,6 +147,31 @@ test("workout session token includes mode workout and requires session context",
   assert.equal(exchanged.body.context.externalSessionId, "ext-1");
 });
 
+test("MASIS-309 bridge token survives server prefetch and iframe browser exchange", async () => {
+  const { call } = makeHarness();
+
+  const provisioned = await call("POST /integrations/lifepilot/provision", {
+    profileId: "profile-prefetch-replay",
+    displayName: "Ryan",
+  });
+
+  const session = await call("POST /integrations/lifepilot/session", {
+    profileId: "profile-prefetch-replay",
+    openGymUserId: provisioned.body.openGymUserId,
+    externalSessionId: "ext-prefetch",
+    routineId: provisioned.body.routines[0].openGymRoutineId,
+  });
+  assert.equal(session.status, 200);
+  const token = session.body.token;
+
+  const prefetch = await call("POST /integrations/lifepilot/exchange-token", { token }, { auth: false });
+  assert.equal(prefetch.status, 200);
+
+  const iframe = await call("POST /integrations/lifepilot/exchange-token", { token }, { auth: false });
+  assert.equal(iframe.status, 200);
+  assert.equal(iframe.body.context.externalSessionId, "ext-prefetch");
+});
+
 test("workout session token carries an optional LifePilot prescription", async () => {
   const { call } = makeHarness();
 
