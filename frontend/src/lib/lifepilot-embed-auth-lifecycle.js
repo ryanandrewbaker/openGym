@@ -26,14 +26,7 @@ const state = {
   failureLogoutAbort: null,
 }
 
-/** @type {(() => void) | null} */
-let releaseExchangeMutex = null
-
 export function resetEmbedAuthLifecycleForTests() {
-  if (releaseExchangeMutex) {
-    releaseExchangeMutex()
-    releaseExchangeMutex = null
-  }
   state.epoch = 0
   state.committedEpoch = 0
   state.attemptsInFlight = 0
@@ -44,8 +37,6 @@ export function resetEmbedAuthLifecycleForTests() {
   state.parentSession = null
   state.failureLogoutAbort?.abort()
   state.failureLogoutAbort = null
-  state.exchangeAbort?.abort()
-  releaseExchangeMutex = null
 }
 
 export function getEmbedAuthLifecycleSnapshotForTests() {
@@ -125,18 +116,16 @@ export function clearParentAuthSession(epoch) {
 }
 
 export async function withSerializedTokenExchange(run) {
-  await state.exchangeMutex
+  let releaseTurn = () => {}
+  const waitForTurn = state.exchangeMutex
   state.exchangeMutex = new Promise((resolve) => {
-    releaseExchangeMutex = resolve
+    releaseTurn = resolve
   })
+  await waitForTurn
   try {
     return await run()
   } finally {
-    if (releaseExchangeMutex) {
-      const release = releaseExchangeMutex
-      releaseExchangeMutex = null
-      release()
-    }
+    releaseTurn()
   }
 }
 

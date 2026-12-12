@@ -11,7 +11,16 @@ import {
   shouldApplyEmbedAuthFailureCleanup,
   shouldRevertSupersededExchangeCookie,
   supersedeEmbedAuthAttempts,
+  withSerializedTokenExchange,
 } from "./lifepilot-embed-auth-lifecycle.js";
+
+async function drainUntil(predicate, label = "condition") {
+  for (let step = 0; step < 80; step += 1) {
+    if (predicate()) return;
+    await Promise.resolve();
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
 
 describe("embed auth lifecycle coordinator", () => {
   beforeEach(() => {
@@ -63,5 +72,56 @@ describe("embed auth lifecycle coordinator", () => {
     expect(isCurrentEmbedAuthEpoch(epoch)).toBe(true);
     endEmbedAuthEnsureAttempt();
     expect(getEmbedAuthLifecycleSnapshotForTests().attemptsInFlight).toBe(0);
+  });
+
+  it("exchange mutex FIFO: A holds; B and C queue; B exits; C holds; D blocked until C releases", async () => {
+    let holder = null;
+    /** @type {(() => void) | undefined} */
+    let releaseA;
+    /** @type {(() => void) | undefined} */
+    let releaseC;
+    let bRan = false;
+    let dAcquired = false;
+
+    const hold = (name) =>
+      withSerializedTokenExchange(
+        () =>
+          new Promise((resolve) => {
+            holder = name;
+            if (name === "A") releaseA = () => resolve();
+            if (name === "C") releaseC = () => resolve();
+          }),
+      );
+
+    const a = hold("A");
+    await drainUntil(() => holder === "A", "A holds mutex");
+
+    const b = withSerializedTokenExchange(async () => {
+      holder = "B";
+      bRan = true;
+    });
+    const c = hold("C");
+    const d = withSerializedTokenExchange(async () => {
+      dAcquired = true;
+      holder = "D";
+    });
+
+    expect(holder).toBe("A");
+    expect(dAcquired).toBe(false);
+
+    releaseA?.();
+    await a;
+    await b;
+    expect(bRan).toBe(true);
+
+    await drainUntil(() => holder === "C", "C holds after superseded B");
+    expect(dAcquired).toBe(false);
+
+    releaseC?.();
+    await c;
+
+    await drainUntil(() => dAcquired, "D enters only after C");
+    await d;
+    expect(holder).toBe("D");
   });
 });

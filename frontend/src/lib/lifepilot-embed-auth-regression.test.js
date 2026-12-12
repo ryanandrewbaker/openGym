@@ -268,4 +268,69 @@ describe("MASIS-309 embed auth production regressions", () => {
     expect(store.user.id).toBe("user-second");
     expect(maxInFlight).toBe(1);
   });
+
+  it("failure logout in flight cannot undo a completing exchange cookie commit", async () => {
+    installBrowser("?embed=lifepilot");
+    sessionStorage.setItem("lp_token_stash", "older-token");
+
+    let releaseLogout;
+    let releaseExchange;
+    let cookieUserId = "standalone-user";
+
+    apiMock.mockImplementation((path, opts) => {
+      if (path === "/integrations/lifepilot/exchange-token") {
+        const token = JSON.parse(opts.body).token;
+        if (token === "older-token") {
+          return Promise.reject(Object.assign(new Error("invalid"), { status: 401 }));
+        }
+        return new Promise((resolve) => {
+          releaseExchange = () => {
+            cookieUserId = "user-newer";
+            resolve({
+              user: { id: "user-newer", name: "Newer" },
+              context: { mode: "workout", externalSessionId: "newer-session" },
+            });
+          };
+        });
+      }
+      if (path === "/api/logout") {
+        return new Promise((resolve) => {
+          releaseLogout = () => {
+            if (opts?.signal?.aborted) {
+              resolve({ ok: true });
+              return;
+            }
+            cookieUserId = null;
+            resolve({ ok: true });
+          };
+        });
+      }
+      if (path === "/api/me") {
+        if (!cookieUserId) {
+          return Promise.reject(Object.assign(new Error("unauthorized"), { status: 401 }));
+        }
+        return Promise.resolve({ user: { id: cookieUserId, name: cookieUserId } });
+      }
+      return Promise.resolve({});
+    });
+
+    await loadLifepilot();
+
+    const olderAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
+    await drainUntil(() => typeof releaseLogout === "function", "failure logout started");
+
+    sessionStorage.setItem("lp_token_stash", "newer-token");
+    const newerAttempt = lifepilot.exchangeLifePilotBridgeToken("newer-token");
+    await drainUntil(() => typeof releaseExchange === "function", "exchange HTTP started");
+
+    releaseExchange();
+    await newerAttempt;
+
+    releaseLogout();
+    await olderAttempt;
+
+    expect(store.user.id).toBe("user-newer");
+    expect(JSON.parse(sessionStorage.getItem("lp_context")).externalSessionId).toBe("newer-session");
+    expect(cookieUserId).toBe("user-newer");
+  });
 });
