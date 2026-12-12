@@ -15,7 +15,8 @@ export function shouldBeginEmbeddedWorkout(ctx, active, today = null) {
   // v2 is frozen by MASIS at start. Same external session + routine keeps the
   // snapshotted workout across embed refreshes, including calendar midnight.
   // Preserve the historical rebuild behaviour for legacy v1 sessions.
-  if (ctx.prescription?.prescriptionContractVersion === 2) return false;
+  const contract = ctx.prescription?.prescriptionContractVersion;
+  if (contract === 2 || contract === 3) return false;
   if (today && active.d && active.d !== today) return true;
   return !activeWorkoutHasCompletedSet(active);
 }

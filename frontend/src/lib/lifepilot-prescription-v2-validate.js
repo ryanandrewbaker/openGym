@@ -96,6 +96,10 @@ export function validateFullV2SessionPrescription(value, routine) {
   };
 }
 
+function normalizeRoutineExerciseSlots(ex) {
+  return (ex || []).map((slot) => (typeof slot === "string" ? { id: slot } : slot));
+}
+
 /** Match API session-token validation: frozen active entry order on same-session resume. */
 export function routineShapeForV2Validation(state, routine, externalSessionId) {
   if (!routine) return routine;
@@ -108,7 +112,7 @@ export function routineShapeForV2Validation(state, routine, externalSessionId) {
   ) {
     return { ex: active.entries.map((entry) => ({ id: entry.id })) };
   }
-  return routine;
+  return { ...routine, ex: normalizeRoutineExerciseSlots(routine.ex) };
 }
 
 /**

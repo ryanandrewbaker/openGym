@@ -25,6 +25,8 @@ import Library from './views/Library.jsx'
 import Settings from './views/Settings.jsx'
 import Admin from './views/Admin.jsx'
 import { emitBeginWorkoutBridge, exchangeLifePilotTokenIfPresent, getLpContext, isLpEmbedRequest, isLpManageMode, isLpWorkoutMode, applyLifePilotEmbedChrome, applyNativeEmbedBridge, restoreHostedChromeFromContext } from './lib/lifepilot.js'
+import { useUI } from './store/useUI.js'
+import { t } from './lib/i18n.js'
 import { embeddedWorkoutStartAction } from './lib/lifepilot-embed-workout.js'
 import { beginWorkout } from './sheets.jsx'
 import { todayISO } from './lib/format.js'
@@ -153,10 +155,25 @@ export default function App() {
       const ctx = getLpContext()
       const active = useStore.getState().S.active
       const action = embeddedWorkoutStartAction(ctx, active, todayISO())
-      if (action === 'begin') {
-        beginWorkout(ctx.routineId, ctx.bodyweightKg ?? null, { sessionId: ctx.externalSessionId, prescription: ctx.prescription })
-      } else if (action === 'notify') {
-        emitBeginWorkoutBridge(active)
+      try {
+        if (action === 'begin') {
+          if (!ctx?.routineId) {
+            useUI.getState().toast(t('Could not start workout — session is incomplete.'))
+            return
+          }
+          const started = beginWorkout(ctx.routineId, ctx.bodyweightKg ?? null, {
+            sessionId: ctx.externalSessionId,
+            prescription: ctx.prescription,
+          })
+          if (started === false) {
+            useUI.getState().toast(t('Could not start workout — prescription is invalid.'))
+          }
+        } else if (action === 'notify') {
+          emitBeginWorkoutBridge(active)
+        }
+      } catch (err) {
+        console.error('LifePilot embed beginWorkout failed', err)
+        useUI.getState().toast(t('Could not start workout — close and try again.'))
       }
     }
     void init()

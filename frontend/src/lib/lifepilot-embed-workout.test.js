@@ -164,6 +164,19 @@ describe("shouldBeginEmbeddedWorkout", () => {
     });
   });
 
+  it("never rebuilds an existing same-session frozen v3 workout, even before its first logged set", () => {
+    const v3 = { ...sunday, prescription: { prescriptionContractVersion: 3, prescriptionCoverage: "full", exercises: [] } };
+    const active = {
+      id: "session-sunday",
+      routineId: "shoulders-hinge",
+      d: "2026-09-24",
+      start: Date.parse("2026-09-24T01:00:00.000Z"),
+      entries: [{ id: "0405", sets: [{ w: 10, r: 8, done: false, warmup: true }, { w: 14, r: 8, done: false }] }],
+    };
+    expect(shouldBeginEmbeddedWorkout(v3, active, "2026-09-24")).toBe(false);
+    expect(embeddedWorkoutStartAction(v3, active, "2026-09-24")).toBe("notify");
+  });
+
   it("never rebuilds an existing same-session frozen v2 workout, even before its first logged set", () => {
     const v2 = { ...sunday, prescription: { prescriptionContractVersion: 2, prescriptionCoverage: "full", exercises: [] } };
     const active = {

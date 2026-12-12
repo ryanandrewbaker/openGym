@@ -875,6 +875,7 @@ export function beginWorkout(routineId, bw, opts = {}) {
   const prescriptionList = opts.prescription ?? getLpContext()?.prescription ?? null
   if (isLpMode() && !r) {
     console.error("LifePilot beginWorkout: routine not found", routineId)
+    useUI.getState().toast(t("Could not start workout — routine is missing."))
     return false
   }
   let entries
@@ -885,8 +886,8 @@ export function beginWorkout(routineId, bw, opts = {}) {
       buildSets,
     }, { externalSessionId: opts.sessionId ?? null })
   } catch (err) {
-    if (isLpMode() && err?.message === "invalid_v2_prescription") {
-      console.error("LifePilot beginWorkout: invalid frozen v2 prescription", err)
+    if (isLpMode() && (err?.message === "invalid_v2_prescription" || err?.message === "invalid_v3_prescription")) {
+      console.error("LifePilot beginWorkout: invalid frozen prescription", err)
       useUI.getState().toast(t("Could not start workout — prescription is invalid."))
       return false
     }
