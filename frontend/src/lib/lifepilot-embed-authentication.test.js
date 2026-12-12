@@ -94,6 +94,14 @@ async function loadLifepilot() {
   lifepilot.resetLifePilotEmbedAuthControllersForTests();
 }
 
+async function drainUntil(predicate, label = "condition") {
+  for (let step = 0; step < 50; step += 1) {
+    if (predicate()) return;
+    await Promise.resolve();
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
 describe("LifePilot embed authentication hardening", () => {
   beforeEach(() => {
     apiMock.mockReset();
@@ -161,11 +169,11 @@ describe("LifePilot embed authentication hardening", () => {
     await loadLifepilot();
 
     const older = lifepilot.exchangeLifePilotBridgeToken("older");
-    await Promise.resolve();
+    await drainUntil(() => typeof exchanges.older === "function", "older exchange gate");
     exchanges.older();
     await older;
     const newer = lifepilot.exchangeLifePilotBridgeToken("newer");
-    await Promise.resolve();
+    await drainUntil(() => typeof exchanges.newer === "function", "newer exchange gate");
     exchanges.newer();
     await newer;
 
@@ -192,7 +200,7 @@ describe("LifePilot embed authentication hardening", () => {
     await loadLifepilot();
 
     void lifepilot.exchangeLifePilotBridgeToken("older");
-    await Promise.resolve();
+    await drainUntil(() => signals.length === 1, "older exchange abort signal");
     await lifepilot.exchangeLifePilotBridgeToken("newer");
 
     expect(signals).toHaveLength(2);
@@ -218,13 +226,43 @@ describe("LifePilot embed authentication hardening", () => {
     await loadLifepilot();
 
     const inFlight = lifepilot.exchangeLifePilotBridgeToken("delayed-token");
-    await Promise.resolve();
+    await drainUntil(() => typeof resolveExchange === "function", "delayed exchange gate");
     lifepilot.cancelBrowserTokenExchange();
     resolveExchange();
     const authed = await inFlight;
 
     expect(authed).toBe(false);
     expect(store.user).toEqual({ id: "standalone-user", name: "Standalone" });
+    expect(apiMock).not.toHaveBeenCalledWith("/api/logout", expect.anything());
+  });
+
+  it("late HTTP body from superseded exchange reverts cookie without committing user", async () => {
+    installBrowser("?embed=lifepilot");
+    const gates = {};
+    apiMock.mockImplementation((path, opts) => {
+      if (path !== "/integrations/lifepilot/exchange-token") return Promise.resolve({});
+      const token = JSON.parse(opts.body).token;
+      return new Promise((resolve, reject) => {
+        opts?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        gates[token] = () =>
+          resolve({
+            user: { id: `user-${token}`, name: token },
+            context: { mode: "workout", externalSessionId: token },
+          });
+      });
+    });
+    await loadLifepilot();
+
+    const slower = lifepilot.exchangeLifePilotBridgeToken("late");
+    await drainUntil(() => typeof gates.late === "function", "late exchange gate");
+    const fasterPromise = lifepilot.exchangeLifePilotBridgeToken("winner");
+    gates.late();
+    const slowerResult = await slower;
+    gates.winner();
+    await fasterPromise;
+
+    expect(slowerResult).toBe(false);
+    expect(store.user.id).toBe("user-winner");
     expect(apiMock).toHaveBeenCalledWith("/api/logout", expect.anything());
   });
 
@@ -393,7 +431,7 @@ describe("LifePilot embed authentication hardening", () => {
     await loadLifepilot();
 
     const olderAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
-    await Promise.resolve();
+    await drainUntil(() => typeof releaseOlder === "function", "older ensure exchange gate");
     sessionStorage.setItem("lp_token_stash", "newer-token");
     const newerAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
     await newerAttempt;

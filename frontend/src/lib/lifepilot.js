@@ -68,71 +68,45 @@ import {
 export { isAllowedLifePilotParentOrigin, allowedLifePilotParentOrigins } from './lifepilot-parent-origins.js'
 export { LP_EMBED_READY, LP_EMBED_CREDENTIALS, LP_EMBED_AUTHENTICATED } from './lifepilot-parent-message.js'
 
-let parentEmbedExchangeGeneration = 0
-let browserTokenExchangeGeneration = 0
-let lastSuccessfulBrowserTokenExchangeGeneration = 0
-let embedAuthAttemptGeneration = 0
-let lastSuccessfulEmbedAuthAttemptGeneration = 0
-let embedAuthAttemptInFlight = 0
-let browserTokenExchangeMutex = Promise.resolve()
-let browserTokenExchangeInFlightAbort = null
-/** @type {{ generation: number, abort: () => void } | null} */
-let activeParentEmbedExchange = null
+import {
+  beginDirectTokenExchangeAttempt,
+  beginEmbedAuthEnsureAttempt,
+  beginTokenExchangeRequest,
+  canResetEmbedSessionBeforeAttempt,
+  cancelBrowserTokenExchangeLifecycle,
+  cancelParentEmbedExchangeLifecycle,
+  clearParentAuthSession,
+  clearTokenExchangeRequest,
+  endEmbedAuthEnsureAttempt,
+  isCurrentEmbedAuthEpoch,
+  markEmbedAuthCommitted,
+  registerParentAuthSession,
+  resetEmbedAuthLifecycleForTests,
+  shouldApplyEmbedAuthFailureCleanup,
+  shouldExposeEmbedAuthFailureToUi as lifecycleShouldExposeFailure,
+  shouldRevertSupersededExchangeCookie,
+  supersedeEmbedAuthAttempts,
+  withSerializedTokenExchange,
+} from './lifepilot-embed-auth-lifecycle.js'
 
 export function cancelParentEmbedExchange() {
-  parentEmbedExchangeGeneration += 1
-  const active = activeParentEmbedExchange
-  activeParentEmbedExchange = null
-  active?.abort()
-}
-
-function beginEmbedAuthAttempt() {
-  embedAuthAttemptGeneration += 1
-  return embedAuthAttemptGeneration
-}
-
-function isCurrentEmbedAuthAttempt(attemptGeneration) {
-  return attemptGeneration === embedAuthAttemptGeneration
-}
-
-function shouldApplyEmbedAuthFailureCleanup(attemptGeneration) {
-  return (
-    isCurrentEmbedAuthAttempt(attemptGeneration)
-    && lastSuccessfulEmbedAuthAttemptGeneration < attemptGeneration
-    && !lifePilotEmbedAuthSatisfied()
-  )
-}
-
-function markEmbedAuthAttemptSuccess(attemptGeneration) {
-  if (!isCurrentEmbedAuthAttempt(attemptGeneration)) return
-  lastSuccessfulEmbedAuthAttemptGeneration = attemptGeneration
-}
-
-export function shouldExposeEmbedAuthFailureToUi() {
-  return embedAuthAttemptInFlight === 0 && !lifePilotEmbedAuthSatisfied()
+  cancelParentEmbedExchangeLifecycle()
 }
 
 export function cancelBrowserTokenExchange() {
-  browserTokenExchangeGeneration += 1
+  cancelBrowserTokenExchangeLifecycle()
 }
 
 export function beginBrowserTokenExchange() {
-  cancelBrowserTokenExchange()
-  return browserTokenExchangeGeneration
+  return beginDirectTokenExchangeAttempt()
 }
 
 export function resetLifePilotEmbedAuthControllersForTests() {
-  parentEmbedExchangeGeneration = 0
-  browserTokenExchangeGeneration = 0
-  lastSuccessfulBrowserTokenExchangeGeneration = 0
-  embedAuthAttemptGeneration = 0
-  lastSuccessfulEmbedAuthAttemptGeneration = 0
-  embedAuthAttemptInFlight = 0
-  browserTokenExchangeMutex = Promise.resolve()
-  browserTokenExchangeInFlightAbort?.abort()
-  browserTokenExchangeInFlightAbort = null
-  activeParentEmbedExchange?.abort()
-  activeParentEmbedExchange = null
+  resetEmbedAuthLifecycleForTests()
+}
+
+export function shouldExposeEmbedAuthFailureToUi() {
+  return lifecycleShouldExposeFailure(lifePilotEmbedAuthSatisfied())
 }
 
 export function lifePilotEmbedAuthSatisfied() {
@@ -185,10 +159,6 @@ export function clearStandaloneLifePilotArtifacts() {
   syncHostedChrome(null)
 }
 
-function shouldRevertSupersededBrowserExchangeCookie(generation) {
-  return lastSuccessfulBrowserTokenExchangeGeneration < generation
-}
-
 async function revertSupersededBrowserExchangeCookie() {
   try {
     await api('/api/logout', { method: 'POST', body: '{}' })
@@ -197,16 +167,9 @@ async function revertSupersededBrowserExchangeCookie() {
   }
 }
 
-async function discardSupersededBrowserExchangeResponse(generation) {
-  if (!shouldRevertSupersededBrowserExchangeCookie(generation)) return
+async function discardSupersededBrowserExchangeResponse(exchangeEpoch) {
+  if (!shouldRevertSupersededExchangeCookie(exchangeEpoch)) return
   await revertSupersededBrowserExchangeCookie()
-}
-
-function beginBrowserTokenExchangeRequest(generation) {
-  browserTokenExchangeInFlightAbort?.abort()
-  const abortController = new AbortController()
-  browserTokenExchangeInFlightAbort = abortController
-  return abortController
 }
 
 function applyBrowserTokenExchangeResult(user, context) {
@@ -223,60 +186,50 @@ function applyBrowserTokenExchangeResult(user, context) {
   cleanEmbedUrlParams()
 }
 
-async function completeBrowserTokenExchange(token) {
-  const generation = beginBrowserTokenExchange()
-  const abortController = beginBrowserTokenExchangeRequest(generation)
+async function completeBrowserTokenExchange(token, ownerEpoch = null) {
+  const exchangeEpoch = ownerEpoch ?? beginDirectTokenExchangeAttempt()
 
-  await browserTokenExchangeMutex
-
-  let releaseMutex = () => {}
-  browserTokenExchangeMutex = new Promise((resolve) => {
-    releaseMutex = resolve
+  let abortController = null
+  await withSerializedTokenExchange(async () => {
+    abortController = beginTokenExchangeRequest(exchangeEpoch)
   })
+  if (!abortController) return false
 
   try {
-    if (generation !== browserTokenExchangeGeneration) return false
+    if (!isCurrentEmbedAuthEpoch(exchangeEpoch)) return false
     const { user, context } = await api('/integrations/lifepilot/exchange-token', {
       method: 'POST',
       body: JSON.stringify({ token }),
       signal: abortController.signal,
     })
-    if (
-      generation !== browserTokenExchangeGeneration
-      || abortController.signal.aborted
-      || browserTokenExchangeInFlightAbort !== abortController
-    ) {
-      await discardSupersededBrowserExchangeResponse(generation)
+    if (!isCurrentEmbedAuthEpoch(exchangeEpoch) || abortController.signal.aborted) {
+      await discardSupersededBrowserExchangeResponse(exchangeEpoch)
       return false
     }
 
-    lastSuccessfulBrowserTokenExchangeGeneration = generation
+    markEmbedAuthCommitted(exchangeEpoch)
     applyBrowserTokenExchangeResult(user, context)
     return true
   } catch (error) {
     if (abortController.signal.aborted || error?.name === 'AbortError') return false
-    if (generation === browserTokenExchangeGeneration) throw error
-    await discardSupersededBrowserExchangeResponse(generation)
+    if (isCurrentEmbedAuthEpoch(exchangeEpoch)) throw error
+    await discardSupersededBrowserExchangeResponse(exchangeEpoch)
     return false
   } finally {
-    releaseMutex()
-    if (browserTokenExchangeInFlightAbort === abortController) {
-      browserTokenExchangeInFlightAbort = null
-    }
+    clearTokenExchangeRequest(abortController)
   }
 }
 
 export async function exchangeLifePilotBridgeToken(token) {
-  return completeBrowserTokenExchange(token)
+  return completeBrowserTokenExchange(token, null)
 }
 
-export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
+export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000, ownerEpoch = null) {
   const { handshakeId, parentOrigin, embedRequested } = readEmbedHandshakeParams()
   if (!embedRequested || !handshakeId || !parentOrigin) return false
   if (!isAllowedLifePilotParentOrigin(parentOrigin)) return false
 
-  cancelParentEmbedExchange()
-  const generation = parentEmbedExchangeGeneration
+  const waitEpoch = ownerEpoch ?? supersedeEmbedAuthAttempts()
   stashLifePilotEmbedParams()
 
   return new Promise((resolve) => {
@@ -287,9 +240,7 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
       if (timer) clearTimeout(timer)
       timer = null
       window.removeEventListener('message', onMessage)
-      if (activeParentEmbedExchange === exchangeHandle) {
-        activeParentEmbedExchange = null
-      }
+      clearParentAuthSession(waitEpoch)
     }
 
     function finish(ok) {
@@ -299,20 +250,21 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
       resolve(ok)
     }
 
-    function abort() {
-      finish(false)
-    }
-
-    const exchangeHandle = { generation, abort }
-    activeParentEmbedExchange = exchangeHandle
+    registerParentAuthSession(waitEpoch, finish)
 
     async function onMessage(event) {
       if (settled) return
       if (!isValidParentCredentialsMessage(event, handshakeId)) return
-      if (generation !== parentEmbedExchangeGeneration) return
+      if (!isCurrentEmbedAuthEpoch(waitEpoch)) {
+        finish(false)
+        return
+      }
       try {
-        const exchanged = await completeBrowserTokenExchange(event.data.embedToken)
-        if (generation !== parentEmbedExchangeGeneration) return
+        const exchanged = await completeBrowserTokenExchange(event.data.embedToken, waitEpoch)
+        if (!isCurrentEmbedAuthEpoch(waitEpoch)) {
+          finish(false)
+          return
+        }
         if (!exchanged) {
           finish(false)
           return
@@ -467,28 +419,33 @@ export function applyNativeEmbedBridge() {
   return true
 }
 
-export async function exchangeLifePilotTokenIfPresent() {
-  if (applyNativeEmbedBridge()) return true
+export async function exchangeLifePilotTokenIfPresent(ownerEpoch = null) {
+  if (applyNativeEmbedBridge()) {
+    if (ownerEpoch != null && isCurrentEmbedAuthEpoch(ownerEpoch)) {
+      markEmbedAuthCommitted(ownerEpoch)
+    }
+    return true
+  }
 
   const params = new URLSearchParams(window.location.search)
   const token = params.get('lp_token') || sessionStorage.getItem(LP_TOKEN_STASH_KEY)
   if (!token) {
     if (params.get('embed') === 'lifepilot') {
-      return exchangeParentDeliveredEmbedToken()
+      return exchangeParentDeliveredEmbedToken(15000, ownerEpoch)
     }
     return false
   }
 
   try {
-    return await completeBrowserTokenExchange(token)
+    return await completeBrowserTokenExchange(token, ownerEpoch)
   } catch (error) {
     console.error('LifePilot token exchange failed', error)
     return false
   }
 }
 
-async function applyEmbedAuthFailureCleanup(attemptGeneration) {
-  if (!shouldApplyEmbedAuthFailureCleanup(attemptGeneration)) return
+async function applyEmbedAuthFailureCleanup(attemptEpoch) {
+  if (!shouldApplyEmbedAuthFailureCleanup(attemptEpoch, lifePilotEmbedAuthSatisfied())) return
   try {
     await api('/api/logout', { method: 'POST', body: '{}' })
   } catch {
@@ -506,32 +463,30 @@ export async function ensureLifePilotEmbedAuthenticated() {
     return true
   }
 
-  const attemptGeneration = beginEmbedAuthAttempt()
-  embedAuthAttemptInFlight += 1
+  const attemptEpoch = beginEmbedAuthEnsureAttempt()
   try {
     if (
       (hasExplicitLifePilotCredentialDelivery() || storedLifePilotContextMismatch())
-      && isCurrentEmbedAuthAttempt(attemptGeneration)
-      && lastSuccessfulEmbedAuthAttemptGeneration < attemptGeneration
+      && canResetEmbedSessionBeforeAttempt(attemptEpoch)
     ) {
       clearStaleLifePilotEmbedSession()
     }
     if (lifePilotEmbedAuthSatisfied() && !storedLifePilotContextMismatch()) {
-      markEmbedAuthAttemptSuccess(attemptGeneration)
+      markEmbedAuthCommitted(attemptEpoch)
       return true
     }
 
-    const authed = await exchangeLifePilotTokenIfPresent()
+    const authed = await exchangeLifePilotTokenIfPresent(attemptEpoch)
     if (authed && lifePilotEmbedAuthSatisfied()) {
-      markEmbedAuthAttemptSuccess(attemptGeneration)
+      markEmbedAuthCommitted(attemptEpoch)
       return true
     }
     if (lifePilotEmbedAuthSatisfied()) return true
 
-    await applyEmbedAuthFailureCleanup(attemptGeneration)
+    await applyEmbedAuthFailureCleanup(attemptEpoch)
     return false
   } finally {
-    embedAuthAttemptInFlight -= 1
+    endEmbedAuthEnsureAttempt()
   }
 }
 
