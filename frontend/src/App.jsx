@@ -24,7 +24,7 @@ import History from './views/History.jsx'
 import Library from './views/Library.jsx'
 import Settings from './views/Settings.jsx'
 import Admin from './views/Admin.jsx'
-import { emitBeginWorkoutBridge, exchangeLifePilotTokenIfPresent, getLpContext, installLifePilotParentEmbedAuthListener, isLpEmbedRequest, isLpManageMode, isLpWorkoutMode, applyLifePilotEmbedChrome, applyNativeEmbedBridge, restoreHostedChromeFromContext } from './lib/lifepilot.js'
+import { emitBeginWorkoutBridge, exchangeLifePilotTokenIfPresent, getLpContext, isLpEmbedRequest, isLpManageMode, isLpWorkoutMode, applyLifePilotEmbedChrome, applyNativeEmbedBridge, restoreHostedChromeFromContext } from './lib/lifepilot.js'
 import { embeddedWorkoutStartAction } from './lib/lifepilot-embed-workout.js'
 import { beginWorkout } from './sheets.jsx'
 import { todayISO } from './lib/format.js'
@@ -141,7 +141,6 @@ function Shell() {
 export default function App() {
   const boot = useStore(s => s.boot)
   useEffect(() => {
-    installLifePilotParentEmbedAuthListener()
     async function init() {
       if (!applyNativeEmbedBridge()) {
         try {
