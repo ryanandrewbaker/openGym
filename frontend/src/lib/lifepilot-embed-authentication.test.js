@@ -312,6 +312,99 @@ describe("LifePilot embed authentication hardening", () => {
     vi.useRealTimers();
   });
 
+  it("supersedes an in-flight parent handshake and settles the old promise", async () => {
+    const parentOrigin = "https://lifepilot.mrbakes.au";
+    installBrowser(
+      `?embed=lifepilot&lp_handshake=hs-supersede&lp_parent=${encodeURIComponent(parentOrigin)}`,
+    );
+    apiMock.mockResolvedValue({});
+    await loadLifepilot();
+
+    const first = lifepilot.exchangeParentDeliveredEmbedToken(30_000);
+    await Promise.resolve();
+    lifepilot.cancelParentEmbedExchange();
+    const firstResult = await first;
+
+    expect(firstResult).toBe(false);
+    expect(window.__on_message).toBeNull();
+
+    const second = lifepilot.exchangeParentDeliveredEmbedToken(30_000);
+    await Promise.resolve();
+    expect(window.__on_message).toBeTypeOf("function");
+    lifepilot.cancelParentEmbedExchange();
+    await expect(second).resolves.toBe(false);
+    expect(window.__on_message).toBeNull();
+  });
+
+  it("older ensureLifePilotEmbedAuthenticated failure does not clear newer pending auth", async () => {
+    installBrowser("?embed=lifepilot");
+    sessionStorage.setItem("lp_token_stash", "older-token");
+    apiMock.mockImplementation((path, opts) => {
+      if (path === "/integrations/lifepilot/exchange-token") {
+        const token = JSON.parse(opts.body).token;
+        if (token === "older-token") {
+          return abortableExchangePromise(opts, () => {});
+        }
+        return Promise.resolve({
+          user: { id: "user-newer", name: "Newer" },
+          context: { mode: "workout", externalSessionId: "newer-session" },
+        });
+      }
+      if (path === "/api/logout") return Promise.resolve({});
+      return Promise.resolve({});
+    });
+    await loadLifepilot();
+
+    const olderAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
+    await Promise.resolve();
+    sessionStorage.setItem("lp_token_stash", "newer-token");
+    const newerAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
+    await newerAttempt;
+    await olderAttempt;
+
+    expect(store.user.id).toBe("user-newer");
+    expect(JSON.parse(sessionStorage.getItem("lp_context")).externalSessionId).toBe("newer-session");
+    expect(apiMock.mock.calls.filter(([path]) => path === "/api/logout")).toHaveLength(0);
+  });
+
+  it("older ensureLifePilotEmbedAuthenticated failure does not clear newer success", async () => {
+    installBrowser("?embed=lifepilot");
+    sessionStorage.setItem("lp_token_stash", "older-token");
+    let releaseOlder;
+    apiMock.mockImplementation((path, opts) => {
+      if (path === "/integrations/lifepilot/exchange-token") {
+        const token = JSON.parse(opts.body).token;
+        if (token === "older-token") {
+          return abortableExchangePromise(opts, (resolve) => {
+            releaseOlder = () => resolve({
+              user: { id: "user-stale", name: "Stale" },
+              context: { mode: "workout", externalSessionId: "stale-session" },
+            });
+          });
+        }
+        return Promise.resolve({
+          user: { id: "user-newer", name: "Newer" },
+          context: { mode: "workout", externalSessionId: "newer-session" },
+        });
+      }
+      if (path === "/api/logout") return Promise.resolve({});
+      return Promise.resolve({});
+    });
+    await loadLifepilot();
+
+    const olderAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
+    await Promise.resolve();
+    sessionStorage.setItem("lp_token_stash", "newer-token");
+    const newerAttempt = lifepilot.ensureLifePilotEmbedAuthenticated();
+    await newerAttempt;
+    releaseOlder();
+    await olderAttempt;
+
+    expect(store.user.id).toBe("user-newer");
+    expect(JSON.parse(sessionStorage.getItem("lp_context")).externalSessionId).toBe("newer-session");
+    expect(apiMock.mock.calls.filter(([path]) => path === "/api/logout")).toHaveLength(0);
+  });
+
   it("clears stored context when URL externalSessionId does not match", async () => {
     installBrowser("?embed=lifepilot&externalSessionId=new-session");
     sessionStorage.setItem(

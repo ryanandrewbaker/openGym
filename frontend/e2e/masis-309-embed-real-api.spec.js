@@ -2,11 +2,19 @@
 import { expect, test } from "@playwright/test";
 import { API_BASE, createWorkoutBridgeToken } from "./helpers/lifepilot-bridge-token.mjs";
 
+const COMPLETION_STUB_BASE = "http://127.0.0.1:3098";
+
 async function meUserId(request, baseURL = "") {
   const me = await request.get(`${baseURL}/api/me`);
   if (!me.ok()) return null;
   const payload = await me.json();
   return payload?.user?.id ?? null;
+}
+
+async function fetchLastRelayCompletion(request) {
+  const relay = await request.get(`${COMPLETION_STUB_BASE}/last-completion`);
+  if (!relay.ok()) return null;
+  return relay.json();
 }
 
 test.describe("MASIS-309 real API embed verification", () => {
@@ -32,6 +40,27 @@ test.describe("MASIS-309 real API embed verification", () => {
     await expect.poll(async () => meUserId(page.request)).toBe(bridge.openGymUserId);
     const cookies = await page.context().cookies();
     expect(cookies.some((cookie) => cookie.name === "gymsid")).toBe(true);
+  });
+
+  test("parallel embed boots keep the newest cookie identity", async ({ context }) => {
+    const first = await createWorkoutBridgeToken({ profileId: "profile-concurrent-a" });
+    const second = await createWorkoutBridgeToken({ profileId: "profile-concurrent-b" });
+
+    const pageA = await context.newPage();
+    const pageB = await context.newPage();
+    await Promise.all([
+      pageA.goto(
+        `/?embed=lifepilot&lp_mode=workout&lp_token=${encodeURIComponent(first.token)}#/workout`,
+      ),
+      pageB.goto(
+        `/?embed=lifepilot&lp_mode=workout&lp_token=${encodeURIComponent(second.token)}#/workout`,
+      ),
+    ]);
+
+    await expect.poll(async () => meUserId(pageA.request)).toBe(second.openGymUserId);
+    await expect.poll(async () => meUserId(pageB.request)).toBe(second.openGymUserId);
+    await pageA.close();
+    await pageB.close();
   });
 
   test("serial browser exchanges keep the newest cookie identity", async ({ page }) => {
@@ -112,5 +141,11 @@ test.describe("MASIS-309 real API embed verification", () => {
     await page.getByRole("button", { name: "Finish workout", exact: true }).click();
     const complete = await completeResponse;
     expect(complete.ok(), await complete.text()).toBe(true);
+
+    const relay = await fetchLastRelayCompletion(page.request);
+    expect(relay?.payload?.externalSessionId).toBe(bridge.externalSessionId);
+    const relayExercise = relay?.payload?.exercises?.find((row) => row.exerciseId === firstExerciseId);
+    expect(relayExercise?.sets?.length).toBeGreaterThan(0);
+    expect(relayExercise.sets[0]?.completed).toBe(true);
   });
 });

@@ -9,13 +9,29 @@ const apiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "opengym-e2e-api-"));
 const completionStubPort = 3098;
 
+/** @type {{ rawBody: string, payload: { workout?: object, context?: object } | null } | null} */
+let lastRelayCompletion = null;
+
 const completionStub = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/last-completion") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(lastRelayCompletion));
+    return;
+  }
   if (req.method === "POST" && req.url === "/completions") {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
+      const rawBody = Buffer.concat(chunks).toString("utf8");
+      let payload = null;
+      try {
+        payload = JSON.parse(rawBody);
+      } catch {
+        payload = null;
+      }
+      lastRelayCompletion = { rawBody, payload };
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, received: chunks.length > 0 }));
+      res.end(JSON.stringify({ ok: true, received: true }));
     });
     return;
   }

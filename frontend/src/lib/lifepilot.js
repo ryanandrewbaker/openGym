@@ -71,11 +71,45 @@ export { LP_EMBED_READY, LP_EMBED_CREDENTIALS, LP_EMBED_AUTHENTICATED } from './
 let parentEmbedExchangeGeneration = 0
 let browserTokenExchangeGeneration = 0
 let lastSuccessfulBrowserTokenExchangeGeneration = 0
+let embedAuthAttemptGeneration = 0
+let lastSuccessfulEmbedAuthAttemptGeneration = 0
+let embedAuthAttemptInFlight = 0
 let browserTokenExchangeMutex = Promise.resolve()
 let browserTokenExchangeInFlightAbort = null
+/** @type {{ generation: number, abort: () => void } | null} */
+let activeParentEmbedExchange = null
 
 export function cancelParentEmbedExchange() {
   parentEmbedExchangeGeneration += 1
+  const active = activeParentEmbedExchange
+  activeParentEmbedExchange = null
+  active?.abort()
+}
+
+function beginEmbedAuthAttempt() {
+  embedAuthAttemptGeneration += 1
+  return embedAuthAttemptGeneration
+}
+
+function isCurrentEmbedAuthAttempt(attemptGeneration) {
+  return attemptGeneration === embedAuthAttemptGeneration
+}
+
+function shouldApplyEmbedAuthFailureCleanup(attemptGeneration) {
+  return (
+    isCurrentEmbedAuthAttempt(attemptGeneration)
+    && lastSuccessfulEmbedAuthAttemptGeneration < attemptGeneration
+    && !lifePilotEmbedAuthSatisfied()
+  )
+}
+
+function markEmbedAuthAttemptSuccess(attemptGeneration) {
+  if (!isCurrentEmbedAuthAttempt(attemptGeneration)) return
+  lastSuccessfulEmbedAuthAttemptGeneration = attemptGeneration
+}
+
+export function shouldExposeEmbedAuthFailureToUi() {
+  return embedAuthAttemptInFlight === 0 && !lifePilotEmbedAuthSatisfied()
 }
 
 export function cancelBrowserTokenExchange() {
@@ -91,9 +125,14 @@ export function resetLifePilotEmbedAuthControllersForTests() {
   parentEmbedExchangeGeneration = 0
   browserTokenExchangeGeneration = 0
   lastSuccessfulBrowserTokenExchangeGeneration = 0
+  embedAuthAttemptGeneration = 0
+  lastSuccessfulEmbedAuthAttemptGeneration = 0
+  embedAuthAttemptInFlight = 0
   browserTokenExchangeMutex = Promise.resolve()
   browserTokenExchangeInFlightAbort?.abort()
   browserTokenExchangeInFlightAbort = null
+  activeParentEmbedExchange?.abort()
+  activeParentEmbedExchange = null
 }
 
 export function lifePilotEmbedAuthSatisfied() {
@@ -242,22 +281,35 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
 
   return new Promise((resolve) => {
     let settled = false
-    const timer = setTimeout(() => finish(false), timeoutMs)
+    let timer = null
+
+    function teardown() {
+      if (timer) clearTimeout(timer)
+      timer = null
+      window.removeEventListener('message', onMessage)
+      if (activeParentEmbedExchange === exchangeHandle) {
+        activeParentEmbedExchange = null
+      }
+    }
 
     function finish(ok) {
-      if (settled || generation !== parentEmbedExchangeGeneration) return
+      if (settled) return
       settled = true
-      clearTimeout(timer)
-      window.removeEventListener('message', onMessage)
-      if (!ok) cancelBrowserTokenExchange()
+      teardown()
       resolve(ok)
     }
+
+    function abort() {
+      finish(false)
+    }
+
+    const exchangeHandle = { generation, abort }
+    activeParentEmbedExchange = exchangeHandle
 
     async function onMessage(event) {
       if (settled) return
       if (!isValidParentCredentialsMessage(event, handshakeId)) return
       if (generation !== parentEmbedExchangeGeneration) return
-      window.removeEventListener('message', onMessage)
       try {
         const exchanged = await completeBrowserTokenExchange(event.data.embedToken)
         if (generation !== parentEmbedExchangeGeneration) return
@@ -276,6 +328,7 @@ export async function exchangeParentDeliveredEmbedToken(timeoutMs = 15000) {
       }
     }
 
+    timer = setTimeout(() => finish(false), timeoutMs)
     window.addEventListener('message', onMessage)
     window.parent.postMessage({ type: LP_EMBED_READY, handshakeId }, parentOrigin)
   })
@@ -434,6 +487,17 @@ export async function exchangeLifePilotTokenIfPresent() {
   }
 }
 
+async function applyEmbedAuthFailureCleanup(attemptGeneration) {
+  if (!shouldApplyEmbedAuthFailureCleanup(attemptGeneration)) return
+  try {
+    await api('/api/logout', { method: 'POST', body: '{}' })
+  } catch {
+    /* clear mismatched browser session before surfacing failure */
+  }
+  sessionStorage.removeItem(LP_CTX_KEY)
+  useStore.getState().setUser(null)
+}
+
 export async function ensureLifePilotEmbedAuthenticated() {
   if (!requiresLifePilotEmbedAuthentication()) {
     if (hasExplicitLifePilotCredentialDelivery()) {
@@ -442,24 +506,33 @@ export async function ensureLifePilotEmbedAuthenticated() {
     return true
   }
 
-  if (hasExplicitLifePilotCredentialDelivery() || storedLifePilotContextMismatch()) {
-    clearStaleLifePilotEmbedSession()
-  } else if (lifePilotEmbedAuthSatisfied()) {
-    return true
-  }
-
-  const authed = await exchangeLifePilotTokenIfPresent()
-  if (authed && lifePilotEmbedAuthSatisfied()) return true
-
-  cancelBrowserTokenExchange()
+  const attemptGeneration = beginEmbedAuthAttempt()
+  embedAuthAttemptInFlight += 1
   try {
-    await api('/api/logout', { method: 'POST', body: '{}' })
-  } catch {
-    /* clear mismatched browser session before surfacing failure */
+    if (
+      (hasExplicitLifePilotCredentialDelivery() || storedLifePilotContextMismatch())
+      && isCurrentEmbedAuthAttempt(attemptGeneration)
+      && lastSuccessfulEmbedAuthAttemptGeneration < attemptGeneration
+    ) {
+      clearStaleLifePilotEmbedSession()
+    }
+    if (lifePilotEmbedAuthSatisfied() && !storedLifePilotContextMismatch()) {
+      markEmbedAuthAttemptSuccess(attemptGeneration)
+      return true
+    }
+
+    const authed = await exchangeLifePilotTokenIfPresent()
+    if (authed && lifePilotEmbedAuthSatisfied()) {
+      markEmbedAuthAttemptSuccess(attemptGeneration)
+      return true
+    }
+    if (lifePilotEmbedAuthSatisfied()) return true
+
+    await applyEmbedAuthFailureCleanup(attemptGeneration)
+    return false
+  } finally {
+    embedAuthAttemptInFlight -= 1
   }
-  sessionStorage.removeItem(LP_CTX_KEY)
-  useStore.getState().setUser(null)
-  return false
 }
 
 export async function notifyLpCompletion(workout) {

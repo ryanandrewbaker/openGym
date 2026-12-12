@@ -26,6 +26,7 @@ import Settings from './views/Settings.jsx'
 import Admin from './views/Admin.jsx'
 import { emitBeginWorkoutBridge, isLpEmbedRequest, isLpManageMode, isLpWorkoutMode, applyLifePilotEmbedChrome, restoreHostedChromeFromContext } from './lib/lifepilot.js'
 import { runLifePilotAppBoot } from './lib/lifepilot-app-boot.js'
+import { shouldExposeEmbedAuthFailureToUi } from './lib/lifepilot.js'
 import { beginWorkout } from './sheets.jsx'
 import { todayISO } from './lib/format.js'
 
@@ -152,6 +153,7 @@ export default function App() {
           toast: (message) => useUI.getState().toast(message),
           t,
           onEmbedAuthFailed: () => {
+            if (!shouldExposeEmbedAuthFailureToUi()) return
             useStore.getState().setUser(null)
             useStore.setState({ ready: true })
           },
