@@ -42,25 +42,38 @@ test.describe("MASIS-309 real API embed verification", () => {
     expect(cookies.some((cookie) => cookie.name === "gymsid")).toBe(true);
   });
 
-  test("parallel embed boots keep the newest cookie identity", async ({ context }) => {
+  test("overlapping embed boots in one surface keep the newest cookie identity", async ({ page }) => {
     const first = await createWorkoutBridgeToken({ profileId: "profile-concurrent-a" });
     const second = await createWorkoutBridgeToken({ profileId: "profile-concurrent-b" });
 
-    const pageA = await context.newPage();
-    const pageB = await context.newPage();
-    await Promise.all([
-      pageA.goto(
-        `/?embed=lifepilot&lp_mode=workout&lp_token=${encodeURIComponent(first.token)}#/workout`,
-      ),
-      pageB.goto(
-        `/?embed=lifepilot&lp_mode=workout&lp_token=${encodeURIComponent(second.token)}#/workout`,
-      ),
-    ]);
+    let releaseFirstExchange;
+    await page.route("**/integrations/lifepilot/exchange-token", async (route, request) => {
+      const payload = request.postDataJSON();
+      if (payload?.token === first.token) {
+        await new Promise((resolve) => {
+          releaseFirstExchange = resolve;
+        });
+      }
+      await route.continue();
+    });
 
-    await expect.poll(async () => meUserId(pageA.request)).toBe(second.openGymUserId);
-    await expect.poll(async () => meUserId(pageB.request)).toBe(second.openGymUserId);
-    await pageA.close();
-    await pageB.close();
+    const firstBoot = page.goto(
+      `/?embed=lifepilot&lp_mode=workout&lp_token=${encodeURIComponent(first.token)}#/workout`,
+    );
+    await expect.poll(() => typeof releaseFirstExchange === "function", {
+      message: "first exchange HTTP should start before second boot",
+    }).toBe(true);
+
+    const secondBoot = page.goto(
+      `/?embed=lifepilot&lp_mode=workout&lp_token=${encodeURIComponent(second.token)}#/workout`,
+    );
+    await secondBoot;
+    releaseFirstExchange();
+    await firstBoot;
+
+    await expect.poll(async () => meUserId(page.request)).toBe(second.openGymUserId);
+    await expect.poll(async () => meUserId(page.request)).not.toBe(first.openGymUserId);
+    await page.unroute("**/integrations/lifepilot/exchange-token");
   });
 
   test("serial browser exchanges keep the newest cookie identity", async ({ page }) => {
