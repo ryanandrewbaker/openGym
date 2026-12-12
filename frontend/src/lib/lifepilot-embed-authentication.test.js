@@ -81,6 +81,13 @@ function installBrowser(search = "") {
   vi.stubGlobal("sessionStorage", storage);
 }
 
+function abortableExchangePromise(opts, settle) {
+  return new Promise((resolve, reject) => {
+    opts?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+    settle(resolve);
+  });
+}
+
 async function loadLifepilot() {
   vi.resetModules();
   lifepilot = await import("./lifepilot.js");
@@ -114,38 +121,37 @@ describe("LifePilot embed authentication hardening", () => {
 
   it("does not logout when a stale exchange completes after a newer success", async () => {
     installBrowser("?embed=lifepilot");
-    const exchanges = {};
     apiMock.mockImplementation((path, opts) => {
       if (path !== "/integrations/lifepilot/exchange-token") return Promise.resolve({});
       const token = JSON.parse(opts.body).token;
-      return new Promise((resolve) => {
-        exchanges[token] = () => resolve({
-          user: { id: `user-${token}`, name: token },
-          context: { mode: "workout", externalSessionId: token },
+      if (token === "newer") {
+        return Promise.resolve({
+          user: { id: "user-newer", name: "newer" },
+          context: { mode: "workout", externalSessionId: "newer" },
         });
-      });
+      }
+      return abortableExchangePromise(opts, () => {});
     });
     await loadLifepilot();
 
     const slower = lifepilot.exchangeLifePilotBridgeToken("older");
+    await Promise.resolve();
     const newer = lifepilot.exchangeLifePilotBridgeToken("newer");
-    exchanges.newer();
+    const slowerResult = await slower;
     await newer;
-    exchanges.older();
-    await slower;
 
+    expect(slowerResult).toBe(false);
     expect(store.user.id).toBe("user-newer");
     expect(apiMock.mock.calls.filter(([path]) => path === "/api/logout")).toHaveLength(0);
   });
 
-  it("may logout when a stale exchange completes before any newer success", async () => {
+  it("serial successful exchanges finish with the newest user without logout", async () => {
     installBrowser("?embed=lifepilot");
     const exchanges = {};
     apiMock.mockImplementation((path, opts) => {
-      if (path === "/api/logout") return Promise.resolve({});
       if (path !== "/integrations/lifepilot/exchange-token") return Promise.resolve({});
       const token = JSON.parse(opts.body).token;
-      return new Promise((resolve) => {
+      return abortableExchangePromise(opts, (resolve) => {
         exchanges[token] = () => resolve({
           user: { id: `user-${token}`, name: token },
           context: { mode: "workout", externalSessionId: token },
@@ -155,22 +161,51 @@ describe("LifePilot embed authentication hardening", () => {
     await loadLifepilot();
 
     const older = lifepilot.exchangeLifePilotBridgeToken("older");
-    const newer = lifepilot.exchangeLifePilotBridgeToken("newer");
+    await Promise.resolve();
     exchanges.older();
     await older;
+    const newer = lifepilot.exchangeLifePilotBridgeToken("newer");
+    await Promise.resolve();
     exchanges.newer();
     await newer;
 
     expect(store.user.id).toBe("user-newer");
-    expect(apiMock.mock.calls.some(([path]) => path === "/api/logout")).toBe(true);
+    expect(apiMock.mock.calls.filter(([path]) => path === "/api/logout")).toHaveLength(0);
+  });
+
+  it("aborts the in-flight exchange request when a newer exchange starts", async () => {
+    installBrowser("?embed=lifepilot");
+    const signals = [];
+    let calls = 0;
+    apiMock.mockImplementation((path, opts) => {
+      if (path === "/integrations/lifepilot/exchange-token") {
+        signals.push(opts.signal);
+        calls += 1;
+        if (calls === 1) return abortableExchangePromise(opts, () => {});
+        return Promise.resolve({
+          user: { id: "newer-user", name: "newer" },
+          context: { mode: "workout", externalSessionId: "newer" },
+        });
+      }
+      return Promise.resolve({});
+    });
+    await loadLifepilot();
+
+    void lifepilot.exchangeLifePilotBridgeToken("older");
+    await Promise.resolve();
+    await lifepilot.exchangeLifePilotBridgeToken("newer");
+
+    expect(signals).toHaveLength(2);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
   });
 
   it("discards a delayed token exchange after cancellation", async () => {
-    installBrowser("?embed=lifepilot&lp_token=bridge-token");
+    installBrowser("?embed=lifepilot");
     let resolveExchange;
-    apiMock.mockImplementation((path) => {
+    apiMock.mockImplementation((path, opts) => {
       if (path === "/integrations/lifepilot/exchange-token") {
-        return new Promise((resolve) => {
+        return abortableExchangePromise(opts, (resolve) => {
           resolveExchange = () => resolve({
             user: { id: "late-user", name: "Late" },
             context: { mode: "workout", externalSessionId: "late" },
@@ -182,7 +217,8 @@ describe("LifePilot embed authentication hardening", () => {
     });
     await loadLifepilot();
 
-    const inFlight = lifepilot.exchangeLifePilotTokenIfPresent();
+    const inFlight = lifepilot.exchangeLifePilotBridgeToken("delayed-token");
+    await Promise.resolve();
     lifepilot.cancelBrowserTokenExchange();
     resolveExchange();
     const authed = await inFlight;

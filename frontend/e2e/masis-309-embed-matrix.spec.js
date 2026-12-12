@@ -1,6 +1,13 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
-const parentFixturePath = "/e2e/handshake-parent.html";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const handshakeParentHtml = fs.readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "handshake-parent.html"),
+  "utf8",
+);
 
 const exchangeBody = (sessionId) => ({
   user: { id: "lp-user", name: "LifePilot User", admin: false },
@@ -62,7 +69,7 @@ async function mockLifePilotApi(page, sessionId = "session-clean") {
   });
 }
 
-test.describe("MASIS-309 browser verification matrix", () => {
+test.describe("MASIS-309 mocked frontend integration (Playwright)", () => {
   test("clean browser: token exchange establishes context and session cookie path", async ({ page, context }) => {
     await context.clearCookies();
     await mockLifePilotApi(page, "session-clean");
@@ -147,8 +154,11 @@ test.describe("MASIS-309 browser verification matrix", () => {
       `&lp_parent=${encodeURIComponent(parentOrigin)}#/workout`;
     const childUrl = `${parentOrigin}/${childSearch}`;
     const parentUrl =
-      `${parentFixturePath}?handshake=${handshakeId}&token=bridge-delayed&delay=500&child=${encodeURIComponent(childUrl)}`;
+      `/playwright-handshake-parent?handshake=${handshakeId}&token=bridge-delayed&delay=500&child=${encodeURIComponent(childUrl)}`;
 
+    await page.route("**/playwright-handshake-parent**", async (route) => {
+      await route.fulfill({ contentType: "text/html", body: handshakeParentHtml });
+    });
     await mockLifePilotApi(page, "session-delayed");
     await page.goto(parentUrl);
     await expect
@@ -184,6 +194,9 @@ test.describe("MASIS-309 browser verification matrix", () => {
       await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthorized" }) });
     });
     let completeCalls = 0;
+    await page.route("**/api/activity", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
     await page.route("**/integrations/lifepilot/complete", async (route) => {
       completeCalls += 1;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
@@ -247,10 +260,22 @@ test.describe("MASIS-309 browser verification matrix", () => {
       )
       .toBe("session-persist");
 
-    const firstSet = page.locator('[data-testid="set-done"], button').filter({ hasText: /done|complete/i }).first();
-    if (await firstSet.count()) {
-      await firstSet.click();
-      await expect.poll(async () => completeCalls).toBeGreaterThan(0);
+    const firstSetToggle = page.getByTestId("workout-set-toggle-0334-0");
+    await expect(firstSetToggle).toBeVisible();
+    await firstSetToggle.click();
+    const modalBackdrop = page.locator(".mback");
+    if (await modalBackdrop.count()) {
+      await modalBackdrop.first().click();
     }
+    const restSkip = page.getByRole("button", { name: "Skip" });
+    if (await restSkip.isVisible()) {
+      await restSkip.click();
+    }
+    await page.getByTestId("workout-finish-button").click();
+    const finishConfirm = page.getByRole("button", { name: "Finish workout", exact: true });
+    if (await finishConfirm.isVisible()) {
+      await finishConfirm.click();
+    }
+    await expect.poll(async () => completeCalls).toBeGreaterThan(0);
   });
 });

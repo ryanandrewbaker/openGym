@@ -71,6 +71,8 @@ export { LP_EMBED_READY, LP_EMBED_CREDENTIALS, LP_EMBED_AUTHENTICATED } from './
 let parentEmbedExchangeGeneration = 0
 let browserTokenExchangeGeneration = 0
 let lastSuccessfulBrowserTokenExchangeGeneration = 0
+let browserTokenExchangeMutex = Promise.resolve()
+let browserTokenExchangeInFlightAbort = null
 
 export function cancelParentEmbedExchange() {
   parentEmbedExchangeGeneration += 1
@@ -89,6 +91,9 @@ export function resetLifePilotEmbedAuthControllersForTests() {
   parentEmbedExchangeGeneration = 0
   browserTokenExchangeGeneration = 0
   lastSuccessfulBrowserTokenExchangeGeneration = 0
+  browserTokenExchangeMutex = Promise.resolve()
+  browserTokenExchangeInFlightAbort?.abort()
+  browserTokenExchangeInFlightAbort = null
 }
 
 export function lifePilotEmbedAuthSatisfied() {
@@ -158,27 +163,14 @@ async function discardSupersededBrowserExchangeResponse(generation) {
   await revertSupersededBrowserExchangeCookie()
 }
 
-async function completeBrowserTokenExchange(token) {
-  const generation = beginBrowserTokenExchange()
-  let user
-  let context
-  try {
-    ;({ user, context } = await api('/integrations/lifepilot/exchange-token', {
-      method: 'POST',
-      body: JSON.stringify({ token }),
-    }))
-  } catch (error) {
-    if (generation === browserTokenExchangeGeneration) throw error
-    await discardSupersededBrowserExchangeResponse(generation)
-    return false
-  }
+function beginBrowserTokenExchangeRequest(generation) {
+  browserTokenExchangeInFlightAbort?.abort()
+  const abortController = new AbortController()
+  browserTokenExchangeInFlightAbort = abortController
+  return abortController
+}
 
-  if (generation !== browserTokenExchangeGeneration) {
-    await discardSupersededBrowserExchangeResponse(generation)
-    return false
-  }
-
-  lastSuccessfulBrowserTokenExchangeGeneration = generation
+function applyBrowserTokenExchangeResult(user, context) {
   useStore.getState().setUser(user)
   setLpContext(context)
   sessionStorage.setItem(LP_EMBED_FLAG_KEY, '1')
@@ -190,7 +182,49 @@ async function completeBrowserTokenExchange(token) {
     prepareHostedWorkoutLayout()
   }
   cleanEmbedUrlParams()
-  return true
+}
+
+async function completeBrowserTokenExchange(token) {
+  const generation = beginBrowserTokenExchange()
+  const abortController = beginBrowserTokenExchangeRequest(generation)
+
+  await browserTokenExchangeMutex
+
+  let releaseMutex = () => {}
+  browserTokenExchangeMutex = new Promise((resolve) => {
+    releaseMutex = resolve
+  })
+
+  try {
+    if (generation !== browserTokenExchangeGeneration) return false
+    const { user, context } = await api('/integrations/lifepilot/exchange-token', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+      signal: abortController.signal,
+    })
+    if (
+      generation !== browserTokenExchangeGeneration
+      || abortController.signal.aborted
+      || browserTokenExchangeInFlightAbort !== abortController
+    ) {
+      await discardSupersededBrowserExchangeResponse(generation)
+      return false
+    }
+
+    lastSuccessfulBrowserTokenExchangeGeneration = generation
+    applyBrowserTokenExchangeResult(user, context)
+    return true
+  } catch (error) {
+    if (abortController.signal.aborted || error?.name === 'AbortError') return false
+    if (generation === browserTokenExchangeGeneration) throw error
+    await discardSupersededBrowserExchangeResponse(generation)
+    return false
+  } finally {
+    releaseMutex()
+    if (browserTokenExchangeInFlightAbort === abortController) {
+      browserTokenExchangeInFlightAbort = null
+    }
+  }
 }
 
 export async function exchangeLifePilotBridgeToken(token) {
