@@ -60,6 +60,10 @@ The Masis product spans four repositories:
 - [openGym](https://github.com/ryanandrewbaker/openGym) (`lifepilot-integration` branch) — strength workout execution and Masis integration.
 - [lifepilot-website](https://github.com/ryanandrewbaker/lifepilot-website) — public marketing website.
 
+## Masis deployment transition (integration branch only)
+
+[MASIS-284](https://masis-app.atlassian.net/browse/MASIS-284) stages OpenGym on Edith rootless Docker with temporary `opengym.masis.au` ingress through the dedicated MASIS tunnel. Vision remains live until cutover. Preserve state, media, service secret and completion callback; verify authentication and workout completion before acceptance. No upstream or standalone hosting changes. OpenGym retirement is tracked by MASIS-305. [Operator checkpoint](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/12648449).
+
 ## Development guardrails
 
 Development work is tracked in the [MASIS Jira project](https://masis-app.atlassian.net/jira/software/projects/MASIS). **Code and configuration changes require an existing Jira issue key.** Read-only investigation and design discussion are permitted without an issue.
