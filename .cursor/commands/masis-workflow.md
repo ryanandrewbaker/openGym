@@ -2,7 +2,9 @@
 
 Invocation: `/masis-workflow MASIS-123 discover` or `/masis-workflow MASIS-123 deliver`
 
-Use the supplied MASIS issue key and requested mode. If either is missing, ask only for that missing parameter. Apply `.cursor/rules/masis-delivery.mdc` and existing repository rules. If this command and the always-on rule disagree, stop and report the contradiction. Do not select the less restrictive instruction.
+Use the supplied MASIS issue key and requested mode. If either is missing, ask only for that missing parameter. Apply `.cursor/rules/masis-delivery.mdc` (including **Execution location and cost governance**, MASIS-14) and existing repository rules. If this command and the always-on rule disagree, stop and report the contradiction. Do not select the less restrictive instruction.
+
+**Execution location (MASIS-14):** Run `discover` and `deliver` only in a **local Cursor session on Friday**. Do **not** launch or delegate to **Cursor Cloud** or **background agents**. Use **GitHub Actions** for approved CI/CD triggered from Friday. If work cannot run locally or via an existing approved workflow, stop and report the blocker—do not use cloud agents as a workaround. Note execution location in Session Handovers and Delivery Evidence when relevant.
 
 **There is no `refine` mode.** Refinement, DoR completion and transition to Ready are owned by the user, ChatGPT or another designated tool—not Cursor.
 
@@ -77,16 +79,16 @@ Apply the **Story-specific technical refinement gate** when the discovery is for
    - Demonstrate suspected pre-existing failures on the unchanged baseline with the **same** commands.
    - Present as review-ready **only when** all **non-deferred** applicable verification has **passed**. Preparing a harness is not executing it.
 9. Update canonical feature documentation where required.
-10. Post **Delivery Evidence** on the Jira issue: acceptance criteria mapping; per-repo matrix; **verified branch/commit/PR references**; commands and real results (including developer verification gate and any **deferred** checks still outstanding); review outcome; PR references; documentation; risks; **workspace disposition** (paths under `~/Developer` and worktrees, retain vs eligible to remove, accounting for squash merges per `.cursor/rules/masis-delivery.mdc`).
+10. Post **Delivery Evidence** on the Jira issue: acceptance criteria mapping; per-repo matrix; **verified branch/commit/PR references**; commands and real results (including developer verification gate and any **deferred** checks still outstanding); review outcome; PR references; documentation; risks; **execution location** when relevant (local Friday vs GitHub Actions); **workspace disposition** (paths under `~/Developer` and worktrees, retain vs eligible to remove, accounting for squash merges per `.cursor/rules/masis-delivery.mdc`).
 11. **Never** transition to Resolved. May recommend closure to user/ChatGPT when DoD evidence is complete.
 12. Return a concise report: summary, verified results, blockers, Jira status, enforcement limits, and the one next action requiring separate approval. Do not report review-ready unless the developer verification gate is satisfied.
-13. **Session Handover:** At the end of **every** deliver session on an active-sprint **Story**, **must** append a concise handover comment (DoR template): maintained intended sprint outcome, current state and next action; completed work; remaining work; decisions/blockers; branches/PRs/commits and verification actually performed; **workspace disposition** for story-associated folders. Do not claim tests or devices not used. **Does not apply** to general read-only repository browsing without a Story-focused governed session.
+13. **Session Handover:** At the end of **every** deliver session on an active-sprint **Story**, **must** append a concise handover comment (DoR template): maintained intended sprint outcome, current state and next action; completed work; remaining work; decisions/blockers; branches/PRs/commits and verification actually performed; **execution location** when relevant; **workspace disposition** for story-associated folders. Do not claim tests or devices not used. **Does not apply** to general read-only repository browsing without a Story-focused governed session.
 
 14. **Sprint-closure workspace reconciliation (mandatory):** When a sprint is **closed**, user/ChatGPT **must** reconcile `~/Developer` Masis folders before the next sprint planning session unless a dated deferral is recorded on the sprint epic. Cursor runs reconciliation when instructed for sprint close or cleanup. Reconcile completed stories, merged PRs (including squash), scoped diffs vs `origin/main`, active sprint/PR dependencies; **retain** only with documented justification on Jira; remove incorporated clean worktrees with `git worktree remove` (no `--force` on dirty trees); retire temporary worktrees after their intended use. Programme tracking: [MASIS-14](https://masis-app.atlassian.net/browse/MASIS-14).
 
 ## Fail-closed requirements
 
-**Pre-edit:** Missing key, inactive sprint (for delivery), Story without Epic, missing/invalid approval comment, inaccessible MCP, unwaived Outstanding DoR criteria, or unverified Ready history blocks edits and unauthorised transitions.
+**Pre-edit:** Missing key, inactive sprint (for delivery), Story without Epic, missing/invalid approval comment, inaccessible MCP, unwaived Outstanding DoR criteria, unverified Ready history, or use of **Cursor Cloud / background agents / remote Cursor VMs** for governed work (MASIS-14 execution-location policy) blocks edits and unauthorised transitions; stop and report blockers instead of cloud workarounds.
 
 **Pre–independent-review:** Unsatisfied **developer verification gate** (including stale evidence or unapproved deferrals) blocks presenting implementation as review-ready and blocks recommending **In Progress → Review and Test**.
 
