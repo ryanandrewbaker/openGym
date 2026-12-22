@@ -3,7 +3,7 @@ description: Masis Jira delivery governance. Apply when discovering, implementin
 alwaysApply: true
 ---
 
-# Masis governed delivery (MASIS-6, extended by MASIS-12)
+# Masis governed delivery (MASIS-6, extended by MASIS-12, MASIS-14)
 
 This rule applies to every code or configuration change in this repository, alongside all existing project rules. It does not override stricter security, coding, commit, deployment or release policies. Any such change requires an existing MASIS issue key. If no issue key is present, stop before writing or editing files and ask for the issue key. Do not infer an issue from a branch name, commit message, or chat topic. Read-only inspection, explanation, and design discussion do not require an issue. Proposing text for approval is allowed; applying it is not. For a supported manual workflow use `/masis-workflow MASIS-123 discover` or `/masis-workflow MASIS-123 deliver`. **There is no Cursor `refine` mode.** Refinement, readiness assessment completion and transition to Ready are owned by the user, ChatGPT or another designated tool—not Cursor. If this always-on rule and `.cursor/commands/masis-workflow.md` disagree, stop and report the contradiction. Do not select the less restrictive instruction.
 
@@ -16,6 +16,15 @@ An expedited exception still requires a recorded MASIS issue and explicit user a
 - Jira project: https://masis-app.atlassian.net/jira/software/projects/MASIS
 
 If Jira or Confluence MCP is unavailable, or required user approval or readiness evidence cannot be read, report what is inaccessible and stop before any code or configuration edit and before any Jira status change. Do not treat inaccessible policy or evidence as approval. Never fabricate a tool response.
+
+## Execution location and cost governance (MASIS-14)
+
+Product-owner decision on [MASIS-14](https://masis-app.atlassian.net/browse/MASIS-14) (22 December 2026; Jira comment 13913). This is an always-on **Cursor process guardrail**. It does **not** weaken or replace Jira-comment approvals, sprint gates, independent review, merge controls, CI enforcement, deployment authorisation or human/ChatGPT-only closure above. It is **not** a guaranteed product-level billing lockout; separately disable Cursor Cloud and background agents in Cursor settings when authorised.
+
+- **Local Cursor on Friday only.** Cursor-assisted implementation, discovery, testing, troubleshooting, Git operations and orchestration for Masis governed work must run in a **local Cursor session on Friday** (Ryan's development Mac). Do **not** launch, continue or delegate to **Cursor Cloud**, **background agents**, Cursor-hosted or remote agents, remote Cursor VMs, or equivalent—including as a workaround for local permissions, resource limits, or long-running tasks.
+- **GitHub Actions is the approved remote execution path.** Automated CI, builds, security scans and **authorised** deployment workflows may run on GitHub-hosted or explicitly approved self-hosted Actions runners. Trigger them from Friday, including SHA-pinned manual `workflow_dispatch` when branch filters do not run automatically. Existing deployment approval, environment protection and host-isolation requirements remain mandatory; approved CI/CD runners are **not** general-purpose Cursor development workers.
+- **Blocker protocol.** If a task cannot run locally on Friday or through an existing approved GitHub Actions workflow, **stop** and report the specific blocker to Ryan. Do not incur Cursor Cloud charges or request additional paid cloud infrastructure or credentials as a workaround.
+- **Session evidence.** When relevant, **Session Handovers** and **Delivery Evidence** must note **where work ran** (local Friday session vs named GitHub Actions workflow/run).
 
 ## Repositories: assess all four, change only what the issue requires
 
@@ -151,6 +160,7 @@ During **In Progress**, before Cursor **presents implementation as ready for ind
 | Merge only in Review and Test | **Cursor policy**; GitHub branch protection not yet configured (MASIS-14) |
 | PR merge / CI gates linked to Jira | **Deferred MASIS-14** |
 | Developer verification before independent review | **Cursor policy** |
+| Execution location (local Friday; no Cursor Cloud/background agents) | **Cursor policy** (MASIS-14) |
 
 Never claim Jira or GitHub enforces a gate unless integration or configuration is verified. Jira workflow transition restrictions are administrative controls separate from these Cursor instructions.
 
@@ -162,7 +172,7 @@ Every **Story** in an **active** sprint **must maintain** on the Jira issue (kep
 - **Current state** and outstanding work.
 - **One clear next action.**
 
-At the **end** of **every** Cursor session that works an active-sprint **Story** under `/masis-workflow … discover|deliver` (or equivalent governed Story delivery), **must** append a concise **Session Handover** Jira comment: completed work; what remains; decisions and blockers; relevant branches, commits, PRs and **actual** verification run (do not claim tests or devices not used). The handover **must** include the three maintained fields above and, when a story-named worktree or dedicated clone was used, the **workspace disposition** for those paths (retain vs eligible to remove after merge).
+At the **end** of **every** Cursor session that works an active-sprint **Story** under `/masis-workflow … discover|deliver` (or equivalent governed Story delivery), **must** append a concise **Session Handover** Jira comment: completed work; what remains; decisions and blockers; relevant branches, commits, PRs and **actual** verification run (do not claim tests or devices not used); **execution location** when relevant (local Friday vs GitHub Actions). The handover **must** include the three maintained fields above and, when a story-named worktree or dedicated clone was used, the **workspace disposition** for those paths (retain vs eligible to remove after merge).
 
 At the **start** of a resumed session, read the Jira issue, latest handover, maintained **intended sprint outcome**, **current state** and **next action**, authoritative requirements and local **git status** before continuing. Avoid duplicate work and do not overwrite unrelated local changes (use isolated branches/worktrees when needed).
 
@@ -172,7 +182,7 @@ Copyable comment templates live in the canonical [Definition of Ready](https://m
 
 ## Fail-safe
 
-**Pre-edit:** Missing issue key, inactive sprint (for delivery), missing Epic on a Story, missing or invalid Jira-comment approval for the attempted action, inaccessible Jira/Confluence, inadequate readiness (including unwaived Outstanding DoR criteria), or inability to verify prior Ready for In Progress continuation—all block edits and unauthorised Jira transitions.
+**Pre-edit:** Missing issue key, inactive sprint (for delivery), missing Epic on a Story, missing or invalid Jira-comment approval for the attempted action, inaccessible Jira/Confluence, inadequate readiness (including unwaived Outstanding DoR criteria), inability to verify prior Ready for In Progress continuation, or attempt to run governed delivery through **Cursor Cloud, background agents or remote Cursor VMs** instead of local Friday (per **Execution location and cost governance**)—all block edits and unauthorised Jira transitions; stop and report blockers rather than switching to paid cloud execution.
 
 **Before independent review presentation or In Progress → Review and Test recommendation:** Incomplete **developer verification gate** (unrun checks, harness-only preparation, unproven cross-repo pairing, stale evidence after further commits, or required checks deferred without explicit user/ChatGPT Jira authorisation) blocks presenting implementation as review-ready and blocks recommending that transition.
 
