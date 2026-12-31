@@ -11,20 +11,38 @@ Each step below needs its own recorded approval, unless one approval names sever
 
 ## Normal release
 
-1. **Merge.** The issue is in Review and Test. An independent review approves the exact head, and required checks passed on it. Tell Ryan what merging will start, including publication and any automatic deployment. Merge only the approved PR into its delivery branch, then confirm the result.
+1. **Merge.** The issue is in Review and Test. An independent review approves the exact head, and required checks passed on it. If the repository has no hosted checks, these are the recorded local results for that commit. An empty check list is not a pass. If the delivery branch has changed since the review, rerun the checks it could affect. Tell Ryan what merging will start, including publication and any automatic deployment. Merge only the approved PR into its delivery branch, then confirm the result.
 2. **Prepare the release.** Record one plan: commit, image digests, settings, migrations, Hermes changes, flags, client versions, checks and rollback. Ask Ryan whether to enable the feature. Recommend deploying and enabling together.
 3. **Check the target.** Before each deployment, confirm the host, environment, current version, new version, digests and effective settings. Use the repository's own preflight. Stop on anything unknown. Never print secrets.
 4. **UAT.** Deploy with the documented process. Check the running version, settings, sign-in and the changed behaviour. Then ask Ryan to accept it.
 5. **Production.** Promote the same digests that Ryan accepted in UAT, using the documented promotion process. Do not rebuild. Check the running version, settings and behaviour.
 6. **Record.** State Merged, Deployed, Enabled and Verified separately. If a feature is off, write **DEPLOYED BUT NOT ENABLED** and the next step.
 
-Processes, in `lifepilot`: `docs/DEPLOYMENT-UAT.md` and `docs/DEPLOYMENT-EDITH-PRODUCTION.md`. For iPhone and Watch, in `lifepilot-apple`: `docs/TESTFLIGHT.md`.
+The website and Apple apps have no separate UAT host. Follow the notes in their `AGENTS.md` instead of steps 4 and 5. Still check the target before a release, and the live result after it. OpenGym has no documented release process, so agree the steps with Ryan and record them on the issue first.
+
+## Rollback
+
+1. Plan it before the release: the previous version, how to restore it, and what cannot be undone, such as a migration or new data.
+2. A rollback needs its own approval, unless the release approval named it and when to use it.
+3. If a check fails after deployment, stop, tell Ryan what is affected, and recommend rolling back or fixing forward.
+4. Check the restored version, settings and behaviour. Record the result, and bring UAT and source control into line.
+
+## Documented processes
+
+In `lifepilot`: `docs/DEPLOYMENT-UAT.md` and `docs/DEPLOYMENT-EDITH-PRODUCTION.md`. For iPhone and Watch, in `lifepilot-apple`: `docs/TESTFLIGHT.md`.
 
 Do not ask Ryan to test something until you have confirmed it is deployed, enabled for the intended user, and works with the installed app version.
 
 ## Exceptional direct change to UAT or production
 
-Use this only when the normal path is unsuitable. An existing Jira issue is required. You may suggest an exception, but you cannot approve one.
+Use this only when the normal path is unsuitable. This includes any hotfix that skips UAT, however urgent. An existing Jira issue in the active sprint is required, in the right status:
+
+- **Changed directly on a server:** In Progress.
+- **Merged through a PR, but skipping UAT:** Review and Test, with the normal review and merge rules.
+
+If the status is wrong, ask Ryan to approve each move the shared rules allow. Ryan makes any move from Backlog or Resolved.
+
+You may suggest an exception, but you cannot approve one.
 
 1. Ask Ryan with all of the following:
    1. the exact change, parts and versions affected, environment, issue and intended result
@@ -36,13 +54,13 @@ Use this only when the normal path is unsuitable. An existing Jira issue is requ
 3. Stop and wait. Do not write the approval for Ryan.
 4. Record Ryan's exact decision on the issue and read it back. If the change, target, version or risk is now different, ask again.
 5. Make only the approved change. Every control not named as skipped still applies.
-6. Check the result, or roll back as planned. Record what was done, versions, checks and rollback state.
+6. Check the result. If it fails, stop and tell Ryan. Roll back only if the approval named the rollback and when to use it. Otherwise ask. Record what was done, versions, checks and rollback state.
 
 ## Keep UAT and production in line
 
 Parity means the same application version and behaviour. It does not mean copying data, secrets or environment settings.
 
-- After a direct change, put the same fix into the delivery branch through a normal PR. Make sure pending releases and DEV work include it, without overwriting them.
+- After a direct change, put the same fix into the delivery branch through a normal PR. Make sure pending releases and DEV work include it, without overwriting them. If merging could deploy to UAT while Ryan wants UAT left alone, hold the merge.
 - If UAT cannot be changed now, ask Ryan to approve a temporary difference. Give the reason, risk, versions, owner, date and plan. Without that approval, do not make the production change.
 - Keep the outstanding difference as the issue's next action. Tell Ryan if the date is missed. The issue cannot be closed until it is resolved.
 

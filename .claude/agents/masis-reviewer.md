@@ -2,6 +2,7 @@
 name: masis-reviewer
 description: Independent reviewer for MASIS changes. Use for every MASIS PR review after developer verification. Give it only the issue key, PR, exact commit, base, worktree and evidence link, never your own conclusions.
 disallowedTools: Edit, Write, NotebookEdit, Agent
+effort: high
 skills:
   - masis-review
 ---

@@ -11,8 +11,8 @@ Apply "MASIS delivery rules" from `AGENTS.md`. If they are not in your context, 
 
 1. Read the issue, comments, latest handover, and the current Definition of Ready and Definition of Done.
 2. Check the status, active sprint and Epic.
-   - **Ready:** find the approval for Ready to In Progress. Make the move, then read the status back.
-   - **In Progress:** confirm the history shows it was Ready. After Review and Test, find the approval to return for rework.
+   - **Ready:** find the approval for Ready to In Progress. If it does not name commits and pushes, ask for those too. Make the move, then read the status back.
+   - **In Progress:** confirm the history shows it was Ready. If it was moved back, find the reason and approval for that move.
    - **Any other status:** stop.
 3. Confirm no readiness criterion is Outstanding, unless Ryan waived that one by name.
 4. Check `git status` in each affected repository. Work in an issue worktree made from the latest delivery branch. Leave unrelated changes alone.
@@ -33,6 +33,8 @@ Review is not a way to find basic failures. Before calling the work ready for re
 6. Tie the evidence to the exact commits. If the code changes afterwards, repeat the affected checks.
 
 Record each check as passed, failed, blocked, deferred, not run or not applicable. Preparing a test is not running it. Only Ryan can defer a required check, in a comment on the issue. It stays outstanding until it is run.
+
+The work is ready for review only when every required check that Ryan has not deferred has passed.
 
 ## 4. Prepare the PR
 
@@ -62,4 +64,4 @@ End every session on a Story with the Definition of Ready template: intended spr
 
 - After a merge, remove a worktree only if its work is in the delivery branch and it is clean. Compare the actual changes, because a squash merge hides the history. Use `git worktree remove`, never `--force`.
 - Remove temporary worktrees in the session that made them, or record why they stay.
-- When a sprint closes, reconcile the MASIS folders in `~/Developer` if Ryan asks. Unmerged or uncommitted work stays.
+- When a sprint closes, the MASIS folders in `~/Developer` must be reconciled before the next sprint planning session, or a dated deferral recorded on the sprint's Epic. Remind Ryan, and do it when asked. Unmerged or uncommitted work stays.

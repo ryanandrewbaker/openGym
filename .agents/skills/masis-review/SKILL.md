@@ -13,6 +13,7 @@ You cannot review it. Start a new instance instead:
 
 - In Claude Code, use the `masis-reviewer` agent. Do not fork this conversation.
 - In other tools, open a new session with no shared history.
+- If the change edits these rules, the skills or the reviewer, start the review from a folder outside that branch. Otherwise the branch supplies its own reviewer.
 
 Give it only this brief:
 
@@ -27,6 +28,8 @@ Follow the masis-review skill.
 ```
 
 Do not add your opinion, a summary of why the change is right, or the verdict you hope for. Use one brief for each PR. If you are not sure whether you helped with a change, treat it as your own.
+
+If you disagree with a finding, do not argue with the reviewer or ask for a new verdict. Record your evidence on the issue and ask Ryan to decide. You may answer a reviewer's factual question with a file, command or link.
 
 ## If you are the reviewer
 
@@ -61,4 +64,4 @@ Not checked: <list, or none>
 
 If you cannot post it, return it in full, marked "not yet recorded".
 
-An approving verdict is not merge approval. Blocking findings need Ryan's approval to return the issue to In Progress. After any new commit, a new reviewer reviews the new head.
+An approving verdict is not merge approval. If there are blocking findings, the delivery agent asks Ryan to approve moving the issue back to In Progress. After any new commit, a new reviewer reviews the new head.
