@@ -82,8 +82,8 @@ Per exercise, load fields are **additive** (MASIS-149):
 
 This README summarises the guardrails. Authoritative policy and workflow detail:
 
-- [`.cursor/rules/masis-delivery.mdc`](.cursor/rules/masis-delivery.mdc) — always-on Cursor governance
-- [`.cursor/commands/masis-workflow.md`](.cursor/commands/masis-workflow.md) — `/masis-workflow MASIS-123 discover|deliver` (refinement and Ready are outside Cursor)
+- [`AGENTS.md`](AGENTS.md) — delivery rules for every coding agent and tool
+- [`.agents/skills`](.agents/skills) — procedures for refinement, delivery, review and release
 - [Definition of Ready](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/327681/Masis+Definition+of+Ready)
 - [Definition of Done](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/524289/Masis+Definition+of+Done)
 

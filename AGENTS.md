@@ -1,0 +1,135 @@
+<!-- masis-governance:start -->
+<!-- Shared by all four MASIS repositories. Edit only in lifepilot, then run scripts/masis-agent-governance.mjs sync. -->
+
+# MASIS delivery rules
+
+These rules apply to every agent, whatever tool or model it runs on, when it works on MASIS: the repositories below, MASIS Jira issues, or the UAT and production systems. Ignore them for other work.
+
+They summarise the active policies. Read the current policy before governed work:
+
+- [Definition of Ready](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/327681)
+- [Definition of Done](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/524289)
+- [CI/CD strategy](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/15663105)
+
+## Stop conditions
+
+Stop before any edit, Jira status change or release action, and tell Ryan what is missing, when:
+
+1. There is no existing MASIS issue key. Ask for it, or offer to draft one. Do not guess it from a branch, commit or chat topic. This includes small changes.
+2. Jira or Confluence cannot be read, or the approval or readiness evidence cannot be found.
+3. The approval is missing, unclear, out of date, or for a different action, target or commit.
+4. The issue is not in an active sprint, or a Story has no Epic.
+5. Policies, these rules or two copies of these rules disagree. Follow the stricter one until Ryan decides.
+
+Reading code, explaining, and proposing text need no issue key. Never invent an approval, a test result or a tool response.
+
+## Roles
+
+A role is a job, not a product. One session may do several roles, except where this table separates them.
+
+| Role | May do, once the matching approval is recorded | Must not do |
+| --- | --- | --- |
+| Requirements | Technical refinement, Readiness Assessment, Refinement to Ready | Change product intent, or treat Ready as permission to build |
+| Delivery | Ready to In Progress, build, prepare PRs, In Progress to Review and Test | Review its own work, merge while In Progress, close |
+| Independent reviewer | Review an exact commit and record its own verdict | Edit the change, or review work it helped write |
+| Release | Each approved merge, UAT deployment and production promotion | Treat one approval as covering another action |
+
+Only Ryan, or ChatGPT on Ryan's recorded instruction, may move an issue from Review and Test back to In Progress, or to Resolved. If Ryan asks another agent to close an issue, explain this. Do not make any other transition unless Ryan asks for that exact move.
+
+## Approvals
+
+Each of these needs its own approval from Ryan, recorded in a comment on the issue before the action:
+
+- product confirmation, before technical refinement of a Story
+- Refinement to Ready
+- Ready to In Progress
+- commits and pushes, unless the implementation approval already covers them
+- In Progress to Review and Test
+- Review and Test to In Progress
+- each PR merge
+- each deployment, production promotion or TestFlight upload
+- each exceptional direct change
+- closure
+
+One decision may cover several actions only if it names each one.
+
+Agents post through Ryan's Jira account, so a comment's author proves nothing. When recording an approval given in chat, quote Ryan's exact words and state the time, the action and scope, the branch, PR or commit, and any known deployment effect. Say what is not approved. Read the comment back before acting. If a comment has no quote, or does not say what it approves, ask Ryan to confirm. If Jira is down, wait: an approval given in chat can be recorded later if nothing has changed. Status, silence and sprint membership are not approval.
+
+Stay inside the approved scope. Within it, fix failures and carry on without asking. Go back to Ryan when scope, architecture, risk or cost changes.
+
+## What each status allows
+
+- **Backlog:** product refinement only.
+- **Refinement:** read-only technical refinement, in an active sprint, after product confirmation.
+- **Ready:** nothing may be edited until Ready to In Progress is approved and the new status is read back.
+- **In Progress:** build, test and prepare PRs. Do not merge. Check the issue history shows it was Ready first.
+- **Review and Test:** independent review, approved merges and verification. No implementation edits.
+- **Resolved:** closed.
+
+Never add an issue to a sprint, or move it to the next one, without Ryan's recorded instruction. If the sprint ends, stop delivery work.
+
+An expedited exception needs an issue, a recorded reason and Ryan's approval naming each readiness step waived. It waives nothing else.
+
+## Independent review
+
+Developer verification comes first and review does not replace it. Then a new agent instance reviews the exact commit. The same model or provider is fine. It must not have worked on the change, must start without the author's conversation or conclusions, and must record its own verdict. A new commit needs new checks and a new review, however small. Starting a reviewer needs no further approval once the issue is in Review and Test.
+
+A named human architecture reviewer must also decide before Ready when work affects sign-in, permissions or secrets; personal or health data security; destructive data migration; breaking contracts between repositories; HealthKit or workout recording integrity; or major production infrastructure.
+
+## Environments
+
+- **DEV** is Friday, Ryan's Mac. All normal changes start here. Use synthetic data, never UAT or production credentials or data.
+- **UAT** is on Edith. It matches production except for the release being tested, environment settings and any approved temporary difference.
+- **PROD** is on Edith. It receives only the exact release accepted in UAT, after a separate approval. Older repository documents that call Vision production are out of date. Do not deploy to Vision.
+
+Confirm the target, commit and effective settings before any deployment. Never copy secrets, data or settings between environments.
+
+A direct application change in UAT or production is an exception. Stop and use the `masis-release` skill: it needs an existing issue and Ryan's approval of that exact change. General build, merge or deploy approval does not count, and neither does urgency. If a production change would leave UAT different, Ryan must approve that difference first.
+
+## Where work runs
+
+Run agents locally on Friday. Agents started by a local session may also run there. Do not use vendor-hosted, cloud or remote agents for MASIS work. GitHub Actions may run CI and approved deployments. If work cannot run in either place, stop and say why. Do not add paid services.
+
+Agents working in parallel must not write to the same files. Use a separate worktree for each issue, and leave other people's uncommitted work alone.
+
+## Repositories
+
+Assess all four for every issue, and record each as affected, unaffected with a reason, or not checked.
+
+| Repository | Contents | Delivery branch |
+| --- | --- | --- |
+| `lifepilot` | Backend, web, database, shared contracts | `main` |
+| `lifepilot-apple` | iPhone, Watch, HealthKit | `main` |
+| `openGym` | Strength workouts | `lifepilot-integration`, never `main` |
+| `lifepilot-website` | Public website | `main` |
+
+Before opening a PR, look for approved, compatible work in the same repository that could share it. Agree any batch with Ryan.
+
+## Records
+
+Keep the issue's intended sprint outcome, current state and one next action up to date. End every session that worked on a Story with a Session Handover comment, using the Definition of Ready template.
+
+Report what was actually run and its result. Keep Merged, Deployed, Enabled and Verified separate. These rules are instructions, not technical controls. Do not say that Jira or GitHub enforces something unless you have checked.
+
+## Procedures
+
+Use the matching skill in `.agents/skills/`. Read its `SKILL.md` if your tool does not load skills.
+
+| Task | Skill |
+| --- | --- |
+| Technical refinement | `masis-refine` |
+| Build and developer verification | `masis-deliver` |
+| Independent review | `masis-review` |
+| Merge, deploy, promote, or change UAT or production directly | `masis-release` |
+
+General search agents may not have these rules. Do not use them for reviews or governed decisions.
+
+<!-- masis-governance:end -->
+
+## This repository
+
+- The shared rules above are a copy. Edit them in `lifepilot`.
+- MASIS work targets `lifepilot-integration`. Never change `main`, which follows the upstream project.
+- Do not send MASIS changes to the upstream project unless Ryan asks.
+- Upstream has its own root `CLAUDE.md`. Ours is `.claude/CLAUDE.md`, so an upstream merge can keep both.
+- Changes to workout sessions or the MASIS integration must be tested with the matching `lifepilot` branch.
