@@ -21,7 +21,7 @@ Stop before any edit, Jira status change or release action, and tell Ryan what i
 4. The issue is not in an active sprint, or a Story has no Epic.
 5. Policies, these rules or two copies of these rules disagree. Follow the stricter one until Ryan decides.
 
-Reading code, explaining, and proposing text need no issue key. Never invent an approval, a test result or a tool response.
+Reading code, explaining, and proposing text need no issue key. Never invent an approval, test result or tool response.
 
 ## Roles
 
@@ -55,6 +55,7 @@ Each of these needs its own approval from Ryan, recorded in a comment on the iss
 - each PR merge
 - each deployment, production promotion, feature activation, rollback, other production change or TestFlight upload
 - each exceptional direct change
+- each change to an active policy page, naming the exact wording
 - closure
 
 One decision may cover several actions only if it names each one.
@@ -96,7 +97,7 @@ A direct application change in UAT or production, or a hotfix that skips UAT, is
 
 ## Where work runs
 
-Start chats in `~/Developer/lifepilot`. For work only on the iPhone or Watch app, start in `~/Developer/lifepilot-apple`. Do not start in `~/Developer/temp`. Make changes in an issue worktree, not in the folder where the chat started. Before working in another repository, read the notes in its `AGENTS.md`.
+Start chats in `~/Developer/lifepilot`. For work in only one other repository, start in its folder, such as `~/Developer/lifepilot-apple`. Do not start in `~/Developer/temp`. Make changes in an issue worktree, not in the folder where the chat started. Before working in another repository, read the notes in its `AGENTS.md`.
 
 Run agents locally on Friday. Agents started by a local session may also run there. Do not use vendor-hosted, cloud or remote agents to build, test, review or release MASIS. GitHub Actions may run CI and approved deployments. If work cannot run in either place, stop and say why. Do not add paid services.
 
@@ -152,4 +153,5 @@ General search agents may not have these rules. Do not use them for reviews or g
 - Upstream has its own root `CLAUDE.md`. Ours is `.claude/CLAUDE.md`, so an upstream merge can keep both. Upstream also ignores `.claude/` and `.agents/`. Leave those lines out when merging, or new files there will be missed.
 - Changes to workout sessions or the MASIS integration must be tested with the matching `lifepilot` branch.
 - Merging to `lifepilot-integration` does not deploy anything from this repository. Tests run on GitHub only when `api`, `frontend`, `mcp` or the test workflow change. Otherwise, recorded local results are the required checks.
-- OpenGym runs on Edith in production, but it has no documented UAT or release process. Stop and agree the steps with Ryan before releasing it.
+- OpenGym is being retired in favour of native strength workouts in `lifepilot` ([MASIS-305](https://masis-app.atlassian.net/browse/MASIS-305)). Check with Ryan before planning new work here.
+- It has no documented UAT or release process. Stop and agree the steps with Ryan before releasing it.

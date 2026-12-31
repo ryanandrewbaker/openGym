@@ -7,7 +7,7 @@ description: Merge, deploy, promote, activate or roll back MASIS, or change UAT 
 
 Apply "MASIS delivery rules" from `AGENTS.md`. If they are not in your context, read them first. Read the current Definition of Done and CI/CD strategy.
 
-Each step below needs its own recorded approval, unless one approval names several steps. Read it back just before acting. Stop if a check fails or the scope changes.
+Each step below needs its own recorded approval, unless one approval names several steps. When asking for a deployment or promotion, name every follow-up action it needs, such as file access, restarts and skill syncs. Read it back just before acting. Stop if a check fails or the scope changes.
 
 ## Normal release
 
@@ -18,7 +18,7 @@ Each step below needs its own recorded approval, unless one approval names sever
 5. **Production.** Promote the same digests that Ryan accepted in UAT, using the documented promotion process. Do not rebuild. Check the running version, settings and behaviour.
 6. **Record.** State Merged, Deployed, Enabled and Verified separately. If a feature is off, write **DEPLOYED BUT NOT ENABLED** and the next step.
 
-The website and Apple apps have no separate UAT host. Follow the notes in their `AGENTS.md` instead of steps 4 and 5. Still check the target before a release, and the live result after it. OpenGym has no documented release process, so agree the steps with Ryan and record them on the issue first.
+The website has no UAT, and the Apple apps have no separate UAT build. Follow the notes in their `AGENTS.md` instead of steps 4 and 5. Any `lifepilot` change they need still goes through UAT first, tested together with the app or site. Still check the target before a release, and the live result after it. OpenGym has no documented release process, so agree the steps with Ryan and record them on the issue first.
 
 ## Rollback
 
@@ -42,6 +42,8 @@ Use this only when the normal path is unsuitable. This includes any hotfix that 
 
 If the status is wrong, ask Ryan to approve each move the shared rules allow. Ryan makes any move from Backlog or Resolved.
 
+A restart, an approved feature activation, or a setting that does not change how MASIS behaves is not an exception. It still needs its own approval. Treat any other direct change as an exception.
+
 You may suggest an exception, but you cannot approve one.
 
 1. Ask Ryan with all of the following:
@@ -50,7 +52,7 @@ You may suggest an exception, but you cannot approve one.
    3. effects, risks, and data or security consequences, including who is affected
    4. rollback, preconditions, checks, and when to stop
    5. how source control and the other environment will be brought into line, including any UAT release this would disturb
-2. For a production change, recommend the same change in UAT and ask for both together. If UAT must stay different, ask Ryan to approve that too, as described below. Do not start without it.
+2. For a production change, recommend the same change in UAT and ask for both together. If UAT must stay different, ask Ryan to approve that too, as described below. Do not start without it. The website has no UAT, so this step and the temporary difference below do not apply to it.
 3. Stop and wait. Do not write the approval for Ryan.
 4. Record Ryan's exact decision on the issue and read it back. If the change, target, version or risk is now different, ask again.
 5. Make only the approved change. Every control not named as skipped still applies.
