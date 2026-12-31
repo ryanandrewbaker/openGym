@@ -64,7 +64,7 @@ The Masis product spans four repositories:
 
 Development work is tracked in the [MASIS Jira project](https://masis-app.atlassian.net/jira/software/projects/MASIS). **Code and configuration changes require an existing Jira issue key.** Read-only investigation and design discussion are permitted without an issue.
 
-The [Definition of Ready](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/327681/Masis+Definition+of+Ready) and explicit user approval govern when implementation may start (including Jira status transition and read-back). While an issue is **In Progress**, Cursor continues only when Jira history and the approved readiness baseline still apply. **Review and Test** is review-only; further edits require authorised return to **In Progress** for rework.
+The [Definition of Ready](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/327681/Masis+Definition+of+Ready) and explicit user approval govern when implementation may start (including Jira status transition and read-back). While an issue is **In Progress**, an agent continues only when Jira history and the approved readiness baseline still apply. **Review and Test** is review-only; further edits require authorised return to **In Progress** for rework.
 
 Assess impact across all four repositories; change only what the issue requires. **Resolved** (Done on the board) requires applicable verification, independent review and evidence on the issue — **Resolved is not Released**. Production, TestFlight and public website deployment need separate authorisation.
 
@@ -82,8 +82,8 @@ Per exercise, load fields are **additive** (MASIS-149):
 
 This README summarises the guardrails. Authoritative policy and workflow detail:
 
-- [`.cursor/rules/masis-delivery.mdc`](.cursor/rules/masis-delivery.mdc) — always-on Cursor governance
-- [`.cursor/commands/masis-workflow.md`](.cursor/commands/masis-workflow.md) — `/masis-workflow MASIS-123 discover|deliver` (refinement and Ready are outside Cursor)
+- [`AGENTS.md`](AGENTS.md) — delivery rules for every coding agent and tool
+- [`.agents/skills`](.agents/skills) — procedures for refinement, delivery, review and release
 - [Definition of Ready](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/327681/Masis+Definition+of+Ready)
 - [Definition of Done](https://masis-app.atlassian.net/wiki/spaces/MASIS/pages/524289/Masis+Definition+of+Done)
 
